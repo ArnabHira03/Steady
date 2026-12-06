@@ -40,6 +40,14 @@ CREATE TABLE app_state (
 INSERT INTO lists (name) VALUES ('Inbox');
 INSERT INTO app_state VALUES ('active_list_id', (SELECT id FROM lists WHERE name = 'Inbox'));
 """,
+    """
+ALTER TABLE daily_tracking ADD COLUMN ticked_in INTEGER REFERENCES lists(id) ON DELETE SET NULL;
+UPDATE daily_tracking SET ticked_in = (
+  SELECT MIN(tl.list_id) FROM task_lists tl
+  JOIN list_activations la ON la.list_id = tl.list_id AND la.date = daily_tracking.date
+  WHERE tl.task_id = daily_tracking.task_id
+) WHERE is_done = 1;
+""",
 ]
 
 

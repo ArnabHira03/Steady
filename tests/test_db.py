@@ -7,9 +7,9 @@ from todo_app import db
 V1_TABLES = {"lists", "tasks", "task_lists", "daily_tracking", "list_activations", "app_state"}
 
 
-def test_fresh_db_migrates_to_version_1(conn):
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 1
-    assert len(db.MIGRATIONS) == 1
+def test_fresh_db_migrates_to_version_2(conn):
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 2
+    assert len(db.MIGRATIONS) == 2
 
 
 def test_v1_tables_exist(conn):
@@ -34,7 +34,7 @@ def test_reopening_is_noop(db_file):
     first.close()
     second = db.connect(db_file)
     try:
-        assert second.execute("PRAGMA user_version").fetchone()[0] == 1
+        assert second.execute("PRAGMA user_version").fetchone()[0] == 2
         assert second.execute("SELECT count(*) FROM lists").fetchone()[0] == 1
         assert second.execute("SELECT count(*) FROM app_state").fetchone()[0] == 1
     finally:
@@ -43,7 +43,7 @@ def test_reopening_is_noop(db_file):
 
 def test_migrate_twice_is_noop(conn):
     db.migrate(conn)
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 1
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 2
     assert conn.execute("SELECT count(*) FROM lists").fetchone()[0] == 1
 
 
@@ -64,7 +64,7 @@ def test_foreign_keys_enforced(conn):
 def test_connect_defaults_to_db_path(db_file):
     connection = db.connect()
     try:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 1
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 2
     finally:
         connection.close()
     assert db_file.exists()
@@ -147,8 +147,76 @@ def test_pending_migration_applied_on_reopen(db_file, monkeypatch):
     monkeypatch.setattr(db, "MIGRATIONS", [*db.MIGRATIONS, "CREATE TABLE extra (x INTEGER);\n"])
     connection = db.connect(db_file)
     try:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 2
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 3
         assert connection.execute("SELECT count(*) FROM lists").fetchone()[0] == 1
         assert connection.execute("SELECT count(*) FROM sqlite_master WHERE name = 'extra'").fetchone()[0] == 1
+    finally:
+        connection.close()
+
+
+def test_ticked_in_column_and_foreign_key(conn):
+    columns = {row["name"]: row for row in conn.execute("PRAGMA table_info(daily_tracking)")}
+    assert columns["ticked_in"]["type"] == "INTEGER"
+    assert columns["ticked_in"]["dflt_value"] is None
+    assert columns["ticked_in"]["notnull"] == 0
+    keys = [
+        (row["table"], row["from"], row["to"], row["on_delete"])
+        for row in conn.execute("PRAGMA foreign_key_list(daily_tracking)")
+    ]
+    assert ("lists", "ticked_in", "id", "SET NULL") in keys
+
+
+def build_v1(path):
+    raw = sqlite3.connect(path)
+    for statement in db._statements(db.MIGRATIONS[0]):
+        raw.execute(statement)
+    raw.execute("PRAGMA user_version = 1")
+    raw.commit()
+    return raw
+
+
+def test_v1_db_upgrades_with_backfill(tmp_path):
+    path = tmp_path / "v1.db"
+    raw = build_v1(path)
+    raw.executescript(
+        """
+        INSERT INTO lists (name) VALUES ('Work'), ('Home');
+        INSERT INTO tasks (title) VALUES ('a'), ('b'), ('c'), ('d');
+        INSERT INTO task_lists VALUES (1, 1), (1, 2), (2, 3), (3, 2), (3, 3), (4, 1);
+        INSERT INTO list_activations VALUES (2, 'D1'), (3, 'D1'), (1, 'D2');
+        INSERT INTO daily_tracking (task_id, date, is_done) VALUES
+          (1, 'D1', 1), (1, 'D2', 1), (2, 'D2', 1), (3, 'D1', 1), (4, 'D1', 0), (4, 'D2', 0);
+        """
+    )
+    raw.close()
+    connection = db.connect(path)
+    try:
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 2
+        rows = connection.execute(
+            "SELECT task_id, date, is_done, ticked_in FROM daily_tracking ORDER BY task_id, date"
+        ).fetchall()
+        assert [tuple(row) for row in rows] == [
+            (1, "D1", 1, 2),
+            (1, "D2", 1, 1),
+            (2, "D2", 1, None),
+            (3, "D1", 1, 2),
+            (4, "D1", 0, None),
+            (4, "D2", 0, None),
+        ]
+        assert connection.execute("SELECT count(*) FROM lists").fetchone()[0] == 3
+        assert connection.execute("SELECT count(*) FROM task_lists").fetchone()[0] == 6
+        assert connection.execute("SELECT count(*) FROM list_activations").fetchone()[0] == 3
+    finally:
+        connection.close()
+
+
+def test_empty_v1_db_upgrades(tmp_path):
+    path = tmp_path / "v1.db"
+    build_v1(path).close()
+    connection = db.connect(path)
+    try:
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 2
+        assert connection.execute("SELECT name FROM lists").fetchall()[0][0] == "Inbox"
+        assert "ticked_in" in {row["name"] for row in connection.execute("PRAGMA table_info(daily_tracking)")}
     finally:
         connection.close()

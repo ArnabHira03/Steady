@@ -21,7 +21,8 @@
 ## 3. Delivery phases
 1. **Phase 1:** the CLI and storage. It's done when the CLI and all tests pass, before any Eww code is written.
 2. **Phase 2:** Eww integration using `defpoll` and the CLI.
-3. **Phase 3:** a daemon on a Unix socket, with Eww using `deflisten` for instant updates. The daemon reuses `repository.py`.
+3. **Phase 3:** multiple lists, from both the CLI and the widget (section 10).
+4. **Phase 4:** a daemon on a Unix socket, with Eww using `deflisten` for instant updates. The daemon reuses `repository.py`.
 
 ## 4. Data model
 
@@ -72,6 +73,8 @@ INSERT INTO lists (name) VALUES ('Inbox');
 INSERT INTO app_state VALUES ('active_list_id', (SELECT id FROM lists WHERE name = 'Inbox'));
 ```
 Migrations are an ordered list of SQL scripts in `db.py`. Each one runs in its own transaction together with its `user_version` bump.
+
+Migration v2 (Phase 3, decision D16 in `Discussions/feature/multiple-list.md`) adds `daily_tracking.ticked_in INTEGER REFERENCES lists(id) ON DELETE SET NULL`, the list a tick was made in, and backfills it for existing done rows.
 
 ### 4.3 Concurrency
 - `PRAGMA journal_mode = WAL` and `PRAGMA busy_timeout = 3000`.
@@ -194,11 +197,10 @@ tests/test_cli.py
 - **Files:** `eww/eww.yuck`, `eww/eww.scss` and `eww/launch.sh`. The script starts the daemon with `eww --config <repo>/eww daemon` and runs `open todo`.
 - **Autostart:** `~/.config/autostart/eww-todo.desktop` runs `eww/launch.sh`.
 
-## 10. Phase 3 and later (not yet designed)
-- A daemon on a Unix socket reusing `repository.py`, with Eww switched to `deflisten`.
-- List management: create, switch (writes `app_state` and activates), link and unlink tasks, "remove from list", an "all tasks" view.
-- An analytics panel built from `daily_tracking` and `list_activations`.
-- The visual design pass.
+## 10. Phase 3: Multiple lists, and later
+- Phase 3 is list management, designed in `Discussions/feature/multiple-list.md` (D1–D15): create, rename, delete and switch lists; link tasks by adding an existing title; "remove from list" that deletes a task left in no list. It works from both the CLI and the widget. No "all tasks" view is needed. The run is tracked in `Discussions/COORDINATION_phase3.md`.
+- Phase 4: a daemon on a Unix socket reusing `repository.py`, with Eww switched to `deflisten`.
+- Later: an analytics panel built from `daily_tracking` and `list_activations`, and the visual design pass.
 
 ## 11. Decision log
 The full question-by-question record (Q1–Q33) is in `continuation/grilling_session_info.md`. The follow-up session settled the rest:
