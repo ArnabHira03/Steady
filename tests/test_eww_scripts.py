@@ -117,14 +117,44 @@ def list_json(env):
     return result.stdout.rstrip("\n")
 
 
+def lists_json(env):
+    result = subprocess.run(
+        [str(env["todo"]), "lists", "--json"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        env=env["environ"],
+        check=True,
+    )
+    return result.stdout.rstrip("\n")
+
+
 def titles(env):
     return [task["title"] for task in json.loads(list_json(env))]
+
+
+def lists(env):
+    return json.loads(lists_json(env))
+
+
+def list_names(env):
+    return [item["name"] for item in lists(env)]
+
+
+def active_list(env):
+    return next(item for item in lists(env) if item["active"])
 
 
 def assert_refreshed(env, eww_dir=EWW_DIR):
     calls = [c for c in eww_calls(env) if "update" in c]
     assert calls, "no eww update call"
-    assert calls[-1] == ["--config", str(eww_dir), "update", f"tasks={list_json(env)}"]
+    assert calls[-1] == [
+        "--config",
+        str(eww_dir),
+        "update",
+        f"tasks={list_json(env)}",
+        f"lists={lists_json(env)}",
+    ]
 
 
 @pytest.mark.parametrize("script", SCRIPTS, ids=lambda p: p.name)
@@ -230,7 +260,13 @@ def test_refresh_only(env):
 def test_refresh_of_empty_db(env):
     result = run(ACTION, "refresh", env=env)
     assert result.returncode == 0, result.stderr
-    assert eww_calls(env)[-1] == ["--config", str(EWW_DIR), "update", "tasks=[]"]
+    assert eww_calls(env)[-1] == [
+        "--config",
+        str(EWW_DIR),
+        "update",
+        "tasks=[]",
+        'lists=[{"id":1,"name":"Inbox","active":true}]',
+    ]
 
 
 def test_refresh_skipped_when_list_fails(env):
@@ -268,6 +304,24 @@ def test_eww_update_failure_does_not_change_exit_code(env):
         ["delete", "1x"],
         ["add", "a", "b"],
         ["refresh", "extra"],
+        ["remove"],
+        ["remove", "x"],
+        ["remove", "1", "2"],
+        ["switch"],
+        ["switch", "Inbox"],
+        ["switch", " 1"],
+        ["switch", "1", "2"],
+        ["list-delete"],
+        ["list-delete", "-1"],
+        ["list-delete", "1.0"],
+        ["list-delete", "1", "2"],
+        ["list-new", "a", "b"],
+        ["list-rename"],
+        ["list-rename", "Inbox", "x"],
+        ["list-rename", "1x"],
+        ["list-rename", "1", "a", "b"],
+        ["lists"],
+        ["list"],
     ],
 )
 def test_bad_usage_exits_2_without_side_effects(env, args):
@@ -275,6 +329,310 @@ def test_bad_usage_exits_2_without_side_effects(env, args):
     assert result.returncode == 2
     assert "usage" in result.stderr
     assert eww_calls(env) == []
+
+
+def make_list(env, name):
+    result = run(ACTION, "list-new", name, env=env)
+    assert result.returncode == 0, result.stderr
+    return next(item["id"] for item in lists(env) if item["name"] == name)
+
+
+def task_id(env, title):
+    return next(task["id"] for task in json.loads(list_json(env)) if task["title"] == title)
+
+
+def test_remove_unlinks_shared_task(env):
+    run(ACTION, "add", "shared", env=env)
+    make_list(env, "Work")
+    run(ACTION, "add", "shared", env=env)
+    tid = str(task_id(env, "shared"))
+    assert json.loads(list_json(env))[0]["shared"] is True
+    result = run(ACTION, "remove", tid, env=env)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == ""
+    assert titles(env) == []
+    assert_refreshed(env)
+    run(ACTION, "switch", "1", env=env)
+    assert titles(env) == ["shared"]
+    assert json.loads(list_json(env))[0]["shared"] is False
+
+
+def test_remove_deletes_unshared_task(env):
+    run(ACTION, "add", "solo", env=env)
+    result = run(ACTION, "remove", str(task_id(env, "solo")), env=env)
+    assert result.returncode == 0, result.stderr
+    assert titles(env) == []
+    assert_refreshed(env)
+
+
+def test_remove_task_not_in_active_list_fails_and_refreshes(env):
+    run(ACTION, "add", "inbox only", env=env)
+    tid = str(task_id(env, "inbox only"))
+    make_list(env, "Work")
+    before = len(eww_calls(env))
+    result = run(ACTION, "remove", tid, env=env)
+    assert result.returncode == 1
+    assert "todo: error:" in result.stderr
+    assert len(eww_calls(env)) == before + 1
+    assert_refreshed(env)
+    run(ACTION, "switch", "1", env=env)
+    assert titles(env) == ["inbox only"]
+
+
+def test_switch_changes_active_list(env):
+    work = make_list(env, "Work")
+    assert active_list(env)["id"] == work
+    run(ACTION, "add", "in work", env=env)
+    result = run(ACTION, "switch", "1", env=env)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == ""
+    assert active_list(env)["id"] == 1
+    assert titles(env) == []
+    assert_refreshed(env)
+    result = run(ACTION, "switch", str(work), env=env)
+    assert result.returncode == 0, result.stderr
+    assert titles(env) == ["in work"]
+    assert_refreshed(env)
+
+
+def test_switch_to_active_list_is_ok(env):
+    result = run(ACTION, "switch", "1", env=env)
+    assert result.returncode == 0, result.stderr
+    assert active_list(env)["id"] == 1
+    assert_refreshed(env)
+
+
+def test_list_new_creates_and_switches(env):
+    run(ACTION, "add", "inbox task", env=env)
+    result = run(ACTION, "list-new", "Work", env=env)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == ""
+    assert list_names(env) == ["Inbox", "Work"]
+    assert active_list(env)["name"] == "Work"
+    assert titles(env) == []
+    assert_refreshed(env)
+
+
+def test_list_new_from_stdin_strips_only_trailing_newlines(env):
+    result = run(ACTION, "list-new", env=env, stdin="Home 'x' $HOME\n\n\n")
+    assert result.returncode == 0, result.stderr
+    assert active_list(env)["name"] == "Home 'x' $HOME"
+    assert_refreshed(env)
+
+
+@pytest.mark.parametrize("name", TRICKY_TITLES)
+def test_list_new_name_as_argument_is_literal(env, name):
+    result = run(ACTION, "list-new", name, env=env)
+    assert result.returncode == 0, result.stderr
+    assert list_names(env) == ["Inbox", name.strip()]
+    assert active_list(env)["name"] == name.strip()
+    assert_refreshed(env)
+
+
+@pytest.mark.parametrize("name", TRICKY_TITLES)
+def test_list_new_name_from_stdin_is_literal(env, name):
+    result = run(ACTION, "list-new", env=env, stdin=name + "\n")
+    assert result.returncode == 0, result.stderr
+    assert list_names(env) == ["Inbox", name.strip()]
+    assert_refreshed(env)
+
+
+def test_list_new_via_sh_heredoc_like_eww(env):
+    raw = "Don't `touch pwned` $(touch pwned2)"
+    command = f"{ACTION} list-new <<'EWW_TODO_EOF'\n{raw}\nEWW_TODO_EOF"
+    result = subprocess.run(
+        ["/bin/sh", "-c", command],
+        capture_output=True,
+        text=True,
+        env=env["environ"],
+        cwd=env["tmp"],
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stderr
+    assert active_list(env)["name"] == raw
+    assert not (env["tmp"] / "pwned").exists()
+    assert not (env["tmp"] / "pwned2").exists()
+    assert_refreshed(env)
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["", "   ", "x" * 41, "inbox"],
+    ids=["empty", "blank", "too-long", "duplicate"],
+)
+def test_list_new_invalid_name_fails_and_refreshes(env, name):
+    result = run(ACTION, "list-new", name, env=env)
+    assert result.returncode == 1
+    assert "todo: error:" in result.stderr
+    assert list_names(env) == ["Inbox"]
+    assert active_list(env)["id"] == 1
+    assert_refreshed(env)
+
+
+def test_list_new_empty_stdin_fails_and_refreshes(env):
+    result = run(ACTION, "list-new", env=env, stdin="")
+    assert result.returncode == 1
+    assert list_names(env) == ["Inbox"]
+    assert_refreshed(env)
+
+
+def test_list_new_name_of_40_chars(env):
+    name = "y" * 40
+    result = run(ACTION, "list-new", env=env, stdin=name + "\n")
+    assert result.returncode == 0, result.stderr
+    assert active_list(env)["name"] == name
+
+
+def test_list_rename_from_argument(env):
+    work = make_list(env, "Work")
+    result = run(ACTION, "list-rename", str(work), "Office", env=env)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == ""
+    assert list_names(env) == ["Inbox", "Office"]
+    assert_refreshed(env)
+
+
+def test_list_rename_inbox_from_stdin(env):
+    result = run(ACTION, "list-rename", "1", env=env, stdin="Home\n\n")
+    assert result.returncode == 0, result.stderr
+    assert list_names(env) == ["Home"]
+    assert_refreshed(env)
+
+
+@pytest.mark.parametrize("name", TRICKY_TITLES)
+def test_list_rename_name_as_argument_is_literal(env, name):
+    result = run(ACTION, "list-rename", "1", name, env=env)
+    assert result.returncode == 0, result.stderr
+    assert list_names(env) == [name.strip()]
+    assert_refreshed(env)
+
+
+@pytest.mark.parametrize("name", TRICKY_TITLES)
+def test_list_rename_name_from_stdin_is_literal(env, name):
+    result = run(ACTION, "list-rename", "1", env=env, stdin=name + "\n")
+    assert result.returncode == 0, result.stderr
+    assert list_names(env) == [name.strip()]
+    assert_refreshed(env)
+
+
+def test_list_rename_case_only_change(env):
+    result = run(ACTION, "list-rename", "1", "INBOX", env=env)
+    assert result.returncode == 0, result.stderr
+    assert list_names(env) == ["INBOX"]
+
+
+@pytest.mark.parametrize(
+    "args",
+    [["999", "x"], ["1", ""], ["1", "z" * 41], ["1", "work"]],
+    ids=["unknown-id", "empty", "too-long", "duplicate"],
+)
+def test_list_rename_failure_refreshes(env, args):
+    make_list(env, "Work")
+    before = len(eww_calls(env))
+    result = run(ACTION, "list-rename", *args, env=env)
+    assert result.returncode == 1
+    assert "todo: error:" in result.stderr
+    assert list_names(env) == ["Inbox", "Work"]
+    assert len(eww_calls(env)) == before + 1
+    assert_refreshed(env)
+
+
+def test_list_delete_deletes_list_and_its_tasks(env):
+    run(ACTION, "add", "shared", env=env)
+    work = make_list(env, "Work")
+    run(ACTION, "add", "shared", env=env)
+    run(ACTION, "add", "work only", env=env)
+    run(ACTION, "switch", "1", env=env)
+    result = run(ACTION, "list-delete", str(work), env=env)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == ""
+    assert list_names(env) == ["Inbox"]
+    assert titles(env) == ["shared"]
+    assert json.loads(list_json(env))[0]["shared"] is False
+    assert_refreshed(env)
+
+
+def test_list_delete_active_list_switches_to_inbox(env):
+    run(ACTION, "add", "inbox task", env=env)
+    work = make_list(env, "Work")
+    result = run(ACTION, "list-delete", str(work), env=env)
+    assert result.returncode == 0, result.stderr
+    assert active_list(env)["id"] == 1
+    assert titles(env) == ["inbox task"]
+    assert_refreshed(env)
+
+
+@pytest.mark.parametrize("list_id", ["1", "999"], ids=["inbox", "unknown"])
+def test_list_delete_failure_refreshes(env, list_id):
+    before = len(eww_calls(env))
+    result = run(ACTION, "list-delete", list_id, env=env)
+    assert result.returncode == 1
+    assert "todo: error:" in result.stderr
+    assert list_names(env) == ["Inbox"]
+    assert len(eww_calls(env)) == before + 1
+    assert_refreshed(env)
+
+
+@pytest.mark.parametrize(
+    "args",
+    [["remove", "999"], ["switch", "999"]],
+    ids=["remove", "switch"],
+)
+def test_unknown_id_returns_1_and_still_refreshes(env, args):
+    before = len(eww_calls(env))
+    result = run(ACTION, *args, env=env)
+    assert result.returncode == 1
+    assert "todo: error:" in result.stderr
+    assert active_list(env)["id"] == 1
+    assert len(eww_calls(env)) == before + 1
+    assert_refreshed(env)
+
+
+def fake_todo(env, failing):
+    real = env["todo"]
+    script = env["tmp"] / "bin" / "partial-todo"
+    script.write_text(
+        "#!/usr/bin/env bash\n"
+        f'if [ "$*" = "{failing}" ]; then echo "todo: error: boom" >&2; exit 4; fi\n'
+        f'exec "{real}" "$@"\n'
+    )
+    script.chmod(0o755)
+    env["environ"]["TODO_BIN"] = str(script)
+
+
+@pytest.mark.parametrize(
+    ("failing", "kept"),
+    [("list --json", "lists"), ("lists --json", "tasks")],
+    ids=["tasks-fails", "lists-fails"],
+)
+def test_partial_refresh_updates_what_succeeded(env, failing, kept):
+    run(ACTION, "add", "x", env=env)
+    expected = {"tasks": f"tasks={list_json(env)}", "lists": f"lists={lists_json(env)}"}[kept]
+    fake_todo(env, failing)
+    before = len(eww_calls(env))
+    result = run(ACTION, "refresh", env=env)
+    assert result.returncode == 4
+    assert "boom" in result.stderr
+    assert eww_calls(env)[before:] == [["--config", str(EWW_DIR), "update", expected]]
+    result = run(ACTION, "add", "y", env=env)
+    assert result.returncode == 0, result.stderr
+    assert eww_calls(env)[-1][-1].startswith(kept + "=")
+    assert len(eww_calls(env)[-1]) == 4
+
+
+@pytest.mark.parametrize(
+    "args",
+    [["add", "x"], ["toggle", "999"], ["delete", "999"]],
+    ids=["add", "toggle", "delete"],
+)
+def test_existing_verbs_refresh_lists_too(env, args):
+    make_list(env, "Work")
+    before = len(eww_calls(env))
+    run(ACTION, *args, env=env)
+    new = eww_calls(env)[before:]
+    assert len(new) == 1
+    assert new[0][-1] == f"lists={lists_json(env)}"
+    assert "Work" in new[0][-1]
 
 
 def test_action_resolves_dir_through_symlink_and_other_cwd(env):
@@ -432,3 +790,19 @@ def test_install_autostart_quotes_unusual_path(env):
     inner = unescaped[1:-1]
     literal = inner.replace('\\"', '"').replace("\\$", "$").replace("\\`", "`").replace("\\\\", "\\")
     assert literal == str(copy_dir / "launch.sh")
+
+
+def test_list_verbs_use_ids_even_when_a_list_is_named_like_an_id(env):
+    work = make_list(env, "Work")
+    digits = make_list(env, str(work))
+    run(ACTION, "switch", "1", env=env)
+    result = run(ACTION, "switch", str(work), env=env)
+    assert result.returncode == 0, result.stderr
+    assert active_list(env)["id"] == work
+    result = run(ACTION, "list-rename", str(work), "Office", env=env)
+    assert result.returncode == 0, result.stderr
+    assert list_names(env) == ["Inbox", "Office", str(work)]
+    result = run(ACTION, "list-delete", str(work), env=env)
+    assert result.returncode == 0, result.stderr
+    assert list_names(env) == ["Inbox", str(work)]
+    assert digits != work
