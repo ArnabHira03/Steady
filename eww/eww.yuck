@@ -1,0 +1,48 @@
+(defpoll tasks :interval "5s" :initial "[]" "\"$HOME/.local/bin/todo\" list --json 2>/dev/null || echo '[]'")
+
+(defvar todo_input "")
+
+(defwindow todo
+  :monitor 0
+  :geometry (geometry :x "16px" :y "48px" :width "360px" :anchor "top right")
+  :stacking "bottom"
+  :exclusive false
+  :focusable "ondemand"
+  :namespace "dock"
+  (todo-card))
+
+(defwidget todo-card []
+  (box :class "card" :orientation "v" :space-evenly false :spacing 10
+    (box :class "header" :space-evenly false
+      (label :class "heading" :xalign 0 :hexpand true :text "To-do")
+      (label :class "count" :xalign 1 :text "${jq(tasks, '[.[] | select(.done | not)] | length')} open"))
+    (input :class "add"
+      :value todo_input
+      :timeout "5s"
+      :onaccept "'${EWW_CONFIG_DIR}/action.sh' add <<'EWW_TODO_TITLE_7F3A9C' && \"$HOME/.local/bin/eww\" --config '${EWW_CONFIG_DIR}' update todo_input=''
+{}
+EWW_TODO_TITLE_7F3A9C")
+    (box :class "empty" :visible {arraylength(tasks) == 0}
+      (label :class "empty-label" :xalign 0 :text "No tasks."))
+    (scroll :class "list"
+      :visible {arraylength(tasks) > 0}
+      :hscroll false
+      :vscroll true
+      :height {min(arraylength(tasks), 13) * 36}
+      (box :class "rows" :orientation "v" :space-evenly false
+        (for task in tasks
+          (task-row :task task))))))
+
+(defwidget task-row [task]
+  (box :class "row ${task.done ? 'done' : ''}" :space-evenly false :spacing 6 :height 36
+    (button :class "toggle"
+      :timeout "5s"
+      :tooltip {task.done ? "Mark as not done" : "Mark as done"}
+      :onclick "'${EWW_CONFIG_DIR}/action.sh' toggle ${task.id}"
+      {task.done ? "☑" : "☐"})
+    (label :class "title" :xalign 0 :hexpand true :truncate true :tooltip {task.title} :text {task.title})
+    (button :class "delete"
+      :timeout "5s"
+      :tooltip "Delete"
+      :onclick "'${EWW_CONFIG_DIR}/action.sh' delete ${task.id}"
+      "×")))
