@@ -1,11 +1,61 @@
 import argparse
 import json
+import math
+import os
+import signal
+import sqlite3
 import sys
+import time
+from collections.abc import Callable
 from contextlib import closing
 from datetime import date
 
 from todo_app import db, repository
 from todo_app.repository import TodoError
+
+
+def today() -> str:
+    return date.today().isoformat()
+
+
+def task_items(tasks) -> list[dict]:
+    return [
+        {"id": t.id, "title": t.title, "done": t.done, "shared": t.shared}
+        for t in tasks
+    ]
+
+
+def list_items(lists) -> list[dict]:
+    return [{"id": l.id, "name": l.name, "active": l.active} for l in lists]
+
+
+def to_json(value) -> str:
+    return json.dumps(value, separators=(",", ":"), ensure_ascii=False)
+
+
+def state_line(conn, today: str) -> str:
+    return to_json(
+        {
+            "tasks": task_items(repository.list_tasks(conn, today)),
+            "lists": list_items(repository.list_lists(conn)),
+        }
+    )
+
+
+def read_state(conn, today: str) -> str:
+    with db.transaction(conn):
+        repository.ensure_active_list_activated(conn, today)
+        return state_line(conn, today)
+
+
+def _positive_interval(text: str) -> float:
+    try:
+        value = float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"invalid interval: {text!r}") from None
+    if not math.isfinite(value) or value <= 0:
+        raise argparse.ArgumentTypeError(f"interval must be a number > 0: {text!r}")
+    return value
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -34,6 +84,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     list_parser = subparsers.add_parser("list")
     list_parser.add_argument("--json", action="store_true")
+
+    subparsers.add_parser("state")
+
+    watch = subparsers.add_parser("watch")
+    watch.add_argument("--interval", type=_positive_interval, default=1.0)
 
     lists = subparsers.add_parser("lists")
     lists.add_argument("--json", action="store_true")
@@ -75,8 +130,7 @@ def _run_lists(conn, args: argparse.Namespace, today: str) -> list[str]:
         ]
     lists = repository.list_lists(conn)
     if args.json:
-        payload = [{"id": l.id, "name": l.name, "active": l.active} for l in lists]
-        return [json.dumps(payload, separators=(",", ":"), ensure_ascii=False)]
+        return [to_json(list_items(lists))]
     width = len(str(max(l.id for l in lists)))
     return [f"{'*' if l.active else ' '} {l.id:>{width}}  {l.name}" for l in lists]
 
@@ -101,13 +155,11 @@ def _run_tasks(conn, args: argparse.Namespace, today: str) -> list[str]:
         target = repository.resolve_list(conn, args.list, by_id=args.id)
         switched = repository.switch_list(conn, target.id, today)
         return [f"Switched to {switched.name}"]
+    if args.command == "state":
+        return [state_line(conn, today)]
     tasks = repository.list_tasks(conn, today)
     if args.json:
-        payload = [
-            {"id": t.id, "title": t.title, "done": t.done, "shared": t.shared}
-            for t in tasks
-        ]
-        return [json.dumps(payload, separators=(",", ":"), ensure_ascii=False)]
+        return [to_json(task_items(tasks))]
     if not tasks:
         return ["No tasks."]
     width = len(str(max(t.id for t in tasks)))
@@ -122,12 +174,80 @@ def run(conn, args: argparse.Namespace, today: str) -> list[str]:
         return _run_tasks(conn, args, today)
 
 
+def _print_error(exc: Exception) -> None:
+    try:
+        print(f"todo: error: {exc}", file=sys.stderr, flush=True)
+    except (OSError, ValueError):
+        pass
+
+
+def watch_loop(
+    conn,
+    interval: float,
+    emit: Callable[[str], None],
+    stop: Callable[[], bool] = lambda: False,
+    sleep: Callable[[float], None] = time.sleep,
+) -> None:
+    seen = None
+    last_line = None
+    while not stop():
+        current = (conn.execute("PRAGMA data_version").fetchone()[0], today())
+        if current != seen:
+            seen = current
+            try:
+                line = read_state(conn, current[1])
+            except (TodoError, sqlite3.Error) as exc:
+                _print_error(exc)
+            else:
+                if line != last_line:
+                    emit(line)
+                    last_line = line
+        sleep(interval)
+
+
+def _emit_stdout(line: str) -> None:
+    sys.stdout.write(line + "\n")
+    sys.stdout.flush()
+
+
+def _raise_interrupt(signum, frame) -> None:
+    raise KeyboardInterrupt
+
+
+def _silence_stdout() -> None:
+    try:
+        devnull = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(devnull, sys.stdout.fileno())
+        os.close(devnull)
+    except (OSError, ValueError):
+        pass
+
+
+def _main_watch(interval: float) -> int:
+    signal.signal(signal.SIGTERM, _raise_interrupt)
+    try:
+        try:
+            conn = db.connect()
+        except (TodoError, sqlite3.Error) as exc:
+            _print_error(exc)
+            return 1
+        with closing(conn):
+            watch_loop(conn, interval, _emit_stdout)
+    except KeyboardInterrupt:
+        return 0
+    except BrokenPipeError:
+        _silence_stdout()
+        return 0
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    today = date.today().isoformat()
+    if args.command == "watch":
+        return _main_watch(args.interval)
     try:
         with closing(db.connect()) as conn:
-            lines = run(conn, args, today)
+            lines = run(conn, args, today())
     except TodoError as exc:
         print(f"todo: error: {exc}", file=sys.stderr)
         return 1

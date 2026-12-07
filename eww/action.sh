@@ -15,23 +15,13 @@ valid_id() {
 }
 
 refresh() {
-    local tasks lists rc=0 code
-    local -a mappings=()
-    if tasks="$("$TODO_BIN" list --json)"; then
-        mappings+=("tasks=$tasks")
-    else
-        rc=$?
+    local payload rc=0
+    payload="$("$TODO_BIN" state)" || rc=$?
+    if [ "$rc" -ne 0 ]; then
+        return "$rc"
     fi
-    if lists="$("$TODO_BIN" lists --json)"; then
-        mappings+=("lists=$lists")
-    else
-        code=$?
-        [ "$rc" -ne 0 ] || rc=$code
-    fi
-    if [ "${#mappings[@]}" -gt 0 ]; then
-        "$EWW_BIN" --config "$DIR" update "${mappings[@]}" || true
-    fi
-    return "$rc"
+    "$EWW_BIN" --config "$DIR" update "state=$payload" || true
+    return 0
 }
 
 [ "$#" -ge 1 ] || usage

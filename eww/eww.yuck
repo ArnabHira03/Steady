@@ -1,6 +1,4 @@
-(defpoll tasks :interval "5s" :initial "[]" "\"$HOME/.local/bin/todo\" list --json 2>/dev/null || echo '[]'")
-
-(defpoll lists :interval "5s" :initial "[]" :run-while {renaming == ""} "\"$HOME/.local/bin/todo\" lists --json 2>/dev/null || echo '[]'")
+(deflisten state :initial "{\"tasks\":[],\"lists\":[]}" "while kill -0 \"$PPID\" 2>/dev/null; do \"$HOME/.local/bin/todo\" watch; sleep 1; done")
 
 (defvar todo_input "")
 (defvar view "tasks")
@@ -26,9 +24,9 @@
         :tooltip {view == "lists" ? "Back to tasks" : "Show lists"}
         :onclick "\"$HOME/.local/bin/eww\" --config '${EWW_CONFIG_DIR}' update view=${view == 'lists' ? 'tasks' : 'lists'} pending_delete='' renaming=''"
         (box :space-evenly false :spacing 6
-          (label :class "heading" :xalign 0 :limit-width 24 :text {jq(lists, '[.[] | select(.active) | .name][0] // "To-do"', 'r')})
+          (label :class "heading" :xalign 0 :limit-width 24 :text {jq(state.lists, '[.[] | select(.active) | .name][0] // "To-do"', 'r')})
           (label :class "caret" :text {view == "lists" ? "▴" : "▾"})))
-      (label :class "count" :xalign 1 :hexpand true :visible {view == "tasks"} :text "${jq(tasks, '[.[] | select(.done | not)] | length')} open"))
+      (label :class "count" :xalign 1 :hexpand true :visible {view == "tasks"} :text "${jq(state.tasks, '[.[] | select(.done | not)] | length')} open"))
     (box :class "tasks-view" :orientation "v" :space-evenly false :spacing 10 :visible {view == "tasks"}
       (input :class "add"
         :value todo_input
@@ -36,23 +34,23 @@
         :onaccept "'${EWW_CONFIG_DIR}/action.sh' add <<'EWW_TODO_TITLE_7F3A9C' && \"$HOME/.local/bin/eww\" --config '${EWW_CONFIG_DIR}' update todo_input='' pending_delete=''
 {}
 EWW_TODO_TITLE_7F3A9C")
-      (box :class "empty" :visible {arraylength(tasks) == 0}
+      (box :class "empty" :visible {arraylength(state.tasks) == 0}
         (label :class "empty-label" :xalign 0 :text "No tasks."))
       (scroll :class "list"
-        :visible {arraylength(tasks) > 0}
+        :visible {arraylength(state.tasks) > 0}
         :hscroll false
         :vscroll true
-        :height {min(arraylength(tasks), 13) * 36}
+        :height {min(arraylength(state.tasks), 13) * 36}
         (box :class "rows" :orientation "v" :space-evenly false
-          (for task in tasks
+          (for task in {state.tasks}
             (task-row :task task)))))
     (box :class "lists-view" :orientation "v" :space-evenly false :spacing 10 :visible {view == "lists"}
       (scroll :class "list"
         :hscroll false
         :vscroll true
-        :height {min(max(arraylength(lists), 1), 13) * 36}
+        :height {min(max(arraylength(state.lists), 1), 13) * 36}
         (box :class "rows" :orientation "v" :space-evenly false
-          (for item in {jq(lists, '. as $all | [.[] | . + {inbox: (.id == $all[0].id)}]')}
+          (for item in {jq(state.lists, '. as $all | [.[] | . + {inbox: (.id == $all[0].id)}]')}
             (list-row :item item))))
       (box :class "new-list" :space-evenly false :spacing 8
         (label :class "new-list-label" :text "New list")

@@ -129,6 +129,18 @@ def lists_json(env):
     return result.stdout.rstrip("\n")
 
 
+def state_json(env):
+    result = subprocess.run(
+        [str(env["todo"]), "state"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        env=env["environ"],
+        check=True,
+    )
+    return result.stdout.rstrip("\n")
+
+
 def titles(env):
     return [task["title"] for task in json.loads(list_json(env))]
 
@@ -148,13 +160,15 @@ def active_list(env):
 def assert_refreshed(env, eww_dir=EWW_DIR):
     calls = [c for c in eww_calls(env) if "update" in c]
     assert calls, "no eww update call"
-    assert calls[-1] == [
-        "--config",
-        str(eww_dir),
-        "update",
-        f"tasks={list_json(env)}",
-        f"lists={lists_json(env)}",
-    ]
+    payload = state_json(env)
+    assert payload == f'{{"tasks":{list_json(env)},"lists":{lists_json(env)}}}'
+    assert calls[-1] == ["--config", str(eww_dir), "update", f"state={payload}"]
+
+
+def refreshed_state(env):
+    call = [c for c in eww_calls(env) if "update" in c][-1]
+    assert len(call) == 4 and call[3].startswith("state=")
+    return json.loads(call[3][len("state="):])
 
 
 @pytest.mark.parametrize("script", SCRIPTS, ids=lambda p: p.name)
@@ -177,6 +191,7 @@ def test_add_title_as_argument_is_literal(env, title):
     assert result.stdout == ""
     assert titles(env) == [title.strip()]
     assert_refreshed(env)
+    assert [t["title"] for t in refreshed_state(env)["tasks"]] == [title.strip()]
 
 
 @pytest.mark.parametrize("title", TRICKY_TITLES)
@@ -185,6 +200,7 @@ def test_add_title_from_stdin_is_literal(env, title):
     assert result.returncode == 0, result.stderr
     assert titles(env) == [title.strip()]
     assert_refreshed(env)
+    assert [t["title"] for t in refreshed_state(env)["tasks"]] == [title.strip()]
 
 
 def test_add_stdin_strips_only_trailing_newlines(env):
@@ -264,12 +280,11 @@ def test_refresh_of_empty_db(env):
         "--config",
         str(EWW_DIR),
         "update",
-        "tasks=[]",
-        'lists=[{"id":1,"name":"Inbox","active":true}]',
+        'state={"tasks":[],"lists":[{"id":1,"name":"Inbox","active":true}]}',
     ]
 
 
-def test_refresh_skipped_when_list_fails(env):
+def test_refresh_skipped_when_todo_fails(env):
     failing = env["tmp"] / "bin" / "failing-todo"
     failing.write_text("#!/usr/bin/env bash\necho 'todo: error: boom' >&2\nexit 3\n")
     failing.chmod(0o755)
@@ -279,7 +294,8 @@ def test_refresh_skipped_when_list_fails(env):
     assert "boom" in result.stderr
     assert eww_calls(env) == []
     result = run(ACTION, "refresh", env=env)
-    assert result.returncode != 0
+    assert result.returncode == 3
+    assert "boom" in result.stderr
     assert eww_calls(env) == []
 
 
@@ -427,6 +443,7 @@ def test_list_new_name_as_argument_is_literal(env, name):
     assert list_names(env) == ["Inbox", name.strip()]
     assert active_list(env)["name"] == name.strip()
     assert_refreshed(env)
+    assert [i["name"] for i in refreshed_state(env)["lists"]] == ["Inbox", name.strip()]
 
 
 @pytest.mark.parametrize("name", TRICKY_TITLES)
@@ -505,6 +522,7 @@ def test_list_rename_name_as_argument_is_literal(env, name):
     assert result.returncode == 0, result.stderr
     assert list_names(env) == [name.strip()]
     assert_refreshed(env)
+    assert [i["name"] for i in refreshed_state(env)["lists"]] == [name.strip()]
 
 
 @pytest.mark.parametrize("name", TRICKY_TITLES)
@@ -590,34 +608,44 @@ def test_unknown_id_returns_1_and_still_refreshes(env, args):
 
 def fake_todo(env, failing):
     real = env["todo"]
+    record = env["tmp"] / "todo-calls.log"
     script = env["tmp"] / "bin" / "partial-todo"
     script.write_text(
         "#!/usr/bin/env bash\n"
+        f'printf "%s\\n" "$*" >> "{record}"\n'
         f'if [ "$*" = "{failing}" ]; then echo "todo: error: boom" >&2; exit 4; fi\n'
         f'exec "{real}" "$@"\n'
     )
     script.chmod(0o755)
     env["environ"]["TODO_BIN"] = str(script)
+    return record
 
 
-@pytest.mark.parametrize(
-    ("failing", "kept"),
-    [("list --json", "lists"), ("lists --json", "tasks")],
-    ids=["tasks-fails", "lists-fails"],
-)
-def test_partial_refresh_updates_what_succeeded(env, failing, kept):
+def test_refresh_runs_todo_state_once(env):
+    record = fake_todo(env, "never")
+    result = run(ACTION, "add", "x", env=env)
+    assert result.returncode == 0, result.stderr
+    assert record.read_text().splitlines() == ["add -- x", "state"]
+    record.write_text("")
+    result = run(ACTION, "refresh", env=env)
+    assert result.returncode == 0, result.stderr
+    assert record.read_text().splitlines() == ["state"]
+    assert len([c for c in eww_calls(env) if "update" in c]) == 2
+
+
+def test_state_failure_skips_update_and_returns_todo_code(env):
     run(ACTION, "add", "x", env=env)
-    expected = {"tasks": f"tasks={list_json(env)}", "lists": f"lists={lists_json(env)}"}[kept]
-    fake_todo(env, failing)
+    fake_todo(env, "state")
     before = len(eww_calls(env))
     result = run(ACTION, "refresh", env=env)
     assert result.returncode == 4
     assert "boom" in result.stderr
-    assert eww_calls(env)[before:] == [["--config", str(EWW_DIR), "update", expected]]
+    assert eww_calls(env)[before:] == []
     result = run(ACTION, "add", "y", env=env)
     assert result.returncode == 0, result.stderr
-    assert eww_calls(env)[-1][-1].startswith(kept + "=")
-    assert len(eww_calls(env)[-1]) == 4
+    assert "boom" in result.stderr
+    assert eww_calls(env)[before:] == []
+    assert titles(env) == ["x", "y"]
 
 
 @pytest.mark.parametrize(
@@ -631,8 +659,8 @@ def test_existing_verbs_refresh_lists_too(env, args):
     run(ACTION, *args, env=env)
     new = eww_calls(env)[before:]
     assert len(new) == 1
-    assert new[0][-1] == f"lists={lists_json(env)}"
-    assert "Work" in new[0][-1]
+    assert new[0] == ["--config", str(EWW_DIR), "update", f"state={state_json(env)}"]
+    assert "Work" in [i["name"] for i in refreshed_state(env)["lists"]]
 
 
 def test_action_resolves_dir_through_symlink_and_other_cwd(env):
