@@ -22,7 +22,7 @@
 1. **Phase 1:** the CLI and storage. It's done when the CLI and all tests pass, before any Eww code is written.
 2. **Phase 2:** Eww integration using `defpoll` and the CLI.
 3. **Phase 3:** multiple lists, from both the CLI and the widget (section 10).
-4. **Phase 4:** a daemon on a Unix socket, with Eww using `deflisten` for instant updates. The daemon reuses `repository.py`.
+4. **Phase 4 (revised):** no socket daemon. A `todo watch` process feeds one Eww `deflisten` var, and a one-shot `todo state` handles instant refreshes after clicks. Tracked in `Discussions/COORDINATION_deflisten.md`.
 
 ## 4. Data model
 
@@ -199,7 +199,7 @@ tests/test_cli.py
 
 ## 10. Phase 3: Multiple lists, and later
 - Phase 3 is list management, designed in `Discussions/feature/multiple-list.md` (D1–D15): create, rename, delete and switch lists; link tasks by adding an existing title; "remove from list" that deletes a task left in no list. It works from both the CLI and the widget. No "all tasks" view is needed. The run is tracked in `Discussions/COORDINATION_phase3.md`.
-- Phase 4: a daemon on a Unix socket reusing `repository.py`, with Eww switched to `deflisten`.
+- Phase 4 (revised, branch `fix/deflisten`): the socket daemon was dropped as more than the app needs. `todo watch` checks `PRAGMA data_version` and the date about once a second and prints `{"tasks":[...],"lists":[...]}` only on change. Eww reads it with one `deflisten state` that replaces both defpolls. `action.sh` refreshes with `todo state`.
 - Later: an analytics panel built from `daily_tracking` and `list_activations`, and the visual design pass.
 
 ## 11. Decision log
