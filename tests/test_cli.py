@@ -465,3 +465,124 @@ def test_d16_tick_in_other_list_does_not_track_opened_list(todo, db_file):
         ).fetchall()
     assert activations == [(1,)]
     assert tracking == [(1, 1, 1)]
+
+
+def stats_day(monkeypatch, day):
+    monkeypatch.setattr(cli, "today", lambda: day)
+
+
+def stats_fixture(db_file, monkeypatch, capsys):
+    stats_day(monkeypatch, "2026-12-05")
+    assert cli.main(["add", "Read"]) == 0
+    assert cli.main(["add", "Walk the dog"]) == 0
+    assert cli.main(["toggle", "1"]) == 0
+    stats_day(monkeypatch, "2026-12-06")
+    assert cli.main(["toggle", "1"]) == 0
+    assert cli.main(["toggle", "2"]) == 0
+    stats_day(monkeypatch, "2026-12-07")
+    assert cli.main(["toggle", "1"]) == 0
+    capsys.readouterr()
+
+
+def test_stats_defaults_to_week_plain(db_file, monkeypatch, capsys):
+    stats_fixture(db_file, monkeypatch, capsys)
+    assert cli.main(["stats"]) == 0
+    default = capsys.readouterr()
+    assert cli.main(["stats", "--range", "week"]) == 0
+    assert capsys.readouterr().out == default.out
+    assert default.err == ""
+    assert default.out == (
+        "Last 7 days (2026-12-01 to 2026-12-07)\n"
+        "66%  4/6 done  3/7 active days\n"
+        "streak 3 · best 3\n"
+        "100%  3/3  Read\n"
+        " 33%  1/3  Walk the dog\n"
+    )
+
+
+def test_stats_month_plain(db_file, monkeypatch, capsys):
+    stats_fixture(db_file, monkeypatch, capsys)
+    assert cli.main(["stats", "--range", "month"]) == 0
+    assert capsys.readouterr().out == (
+        "December 2026 (2026-12-01 to 2026-12-07)\n"
+        "66%  4/6 done  3/7 active days\n"
+        "streak 3 · best 3\n"
+        "100%  3/3  Read\n"
+        " 33%  1/3  Walk the dog\n"
+    )
+
+
+def test_stats_week_json(db_file, monkeypatch, capsys):
+    stats_fixture(db_file, monkeypatch, capsys)
+    assert cli.main(["stats", "--json"]) == 0
+    default = capsys.readouterr().out
+    assert cli.main(["stats", "--range", "week", "--json"]) == 0
+    assert capsys.readouterr().out == default
+    assert default == (
+        '{"label":"Last 7 days","from":"2026-12-01","to":"2026-12-07",'
+        '"done":4,"tracked":6,"rate":66,"active_days":3,"days":7,'
+        '"tasks":[{"id":1,"title":"Read","done":3,"tracked":3,"rate":100},'
+        '{"id":2,"title":"Walk the dog","done":1,"tracked":3,"rate":33}],'
+        '"streak":{"current":3,"best":3}}\n'
+    )
+
+
+def test_stats_month_json(db_file, monkeypatch, capsys):
+    stats_fixture(db_file, monkeypatch, capsys)
+    stats_day(monkeypatch, "2027-01-01")
+    assert cli.main(["stats", "--range", "month", "--json"]) == 0
+    assert capsys.readouterr().out == (
+        '{"label":"January 2027","from":"2027-01-01","to":"2027-01-01",'
+        '"done":0,"tracked":2,"rate":0,"active_days":0,"days":1,'
+        '"tasks":[{"id":1,"title":"Read","done":0,"tracked":1,"rate":0},'
+        '{"id":2,"title":"Walk the dog","done":0,"tracked":1,"rate":0}],'
+        '"streak":{"current":0,"best":3}}\n'
+    )
+
+
+def test_stats_empty(todo):
+    result = todo("stats")
+    lines = result.stdout.splitlines()
+    assert result.returncode == 0
+    assert result.stderr == ""
+    assert lines[0].startswith("Last 7 days (")
+    assert lines[1:] == ["—  0/0 done  0/7 active days", "streak 0 · best 0", "No data yet."]
+
+
+def test_stats_empty_json_rate_null(todo):
+    result = todo("stats", "--range", "month", "--json")
+    assert result.returncode == 0
+    assert '"rate":null' in result.stdout
+    assert '"tasks":[],"streak":{"current":0,"best":0}}\n' in result.stdout
+
+
+def test_stats_activates_today(todo, db_file):
+    todo("add", "Read")
+    with closing(sqlite3.connect(db_file)) as conn:
+        conn.execute("DELETE FROM daily_tracking")
+        conn.execute("DELETE FROM list_activations")
+        conn.commit()
+    result = todo("stats", "--json")
+    assert '"tracked":1' in result.stdout
+    with closing(sqlite3.connect(db_file)) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM list_activations").fetchone()[0] == 1
+
+
+@pytest.mark.parametrize(
+    "args",
+    [("stats", "--range", "year"), ("stats", "extra"), ("stats", "--range")],
+)
+def test_stats_usage_errors(todo, args):
+    result = todo(*args)
+    assert result.returncode == 2
+    assert result.stdout == ""
+    assert result.stderr.startswith("usage: todo")
+
+
+def test_list_and_lists_json_unchanged_by_stats(todo):
+    todo("add", "Buy milk")
+    todo("toggle", "1")
+    assert todo("list", "--json").stdout == (
+        '[{"id":1,"title":"Buy milk","done":true,"shared":false}]\n'
+    )
+    assert todo("lists", "--json").stdout == '[{"id":1,"name":"Inbox","active":true}]\n'

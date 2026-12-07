@@ -171,6 +171,77 @@ window {
   color: $accent;
 }
 
+.stats-toggle {
+  min-width: 26px;
+  min-height: 24px;
+  border-radius: 6px;
+  font-size: 14px;
+  opacity: 0.75;
+}
+
+.stats-toggle:hover,
+.stats-toggle.open {
+  opacity: 1;
+  background-color: rgba(122, 162, 247, 0.14);
+}
+
+.range-switch {
+  background-color: rgba(255, 255, 255, 0.06);
+  border: 1px solid $line;
+  border-radius: 8px;
+  padding: 2px;
+}
+
+.range {
+  border-radius: 6px;
+  padding: 4px 10px;
+  color: $muted;
+  font-size: 12px;
+}
+
+.range:hover {
+  color: $fg;
+}
+
+.range.active {
+  background-color: rgba(122, 162, 247, 0.18);
+  color: $accent;
+  font-weight: bold;
+}
+
+.range-label {
+  color: $muted;
+  font-size: 12px;
+  padding: 0 4px;
+}
+
+.tile {
+  background-color: rgba(255, 255, 255, 0.04);
+  border: 1px solid $line;
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+
+.tile-value {
+  font-size: 20px;
+  font-weight: bold;
+}
+
+.tile-caption {
+  color: $muted;
+  font-size: 11px;
+}
+
+.stat-ratio {
+  color: $muted;
+  font-size: 12px;
+}
+
+.stat-rate {
+  color: $accent;
+  font-weight: bold;
+}
+
 scrollbar slider {
   background-color: rgba(255, 255, 255, 0.18);
   border-radius: 4px;
