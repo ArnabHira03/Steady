@@ -1,7 +1,8 @@
-(deflisten state :initial "{\"tasks\":[],\"lists\":[]}" "while kill -0 \"$PPID\" 2>/dev/null; do \"$HOME/.local/bin/todo\" watch; sleep 1; done")
+(deflisten state :initial "{\"tasks\":[],\"lists\":[],\"stats\":{\"streak\":{\"current\":0,\"best\":0},\"week\":null,\"month\":null}}" "while kill -0 \"$PPID\" 2>/dev/null; do \"$HOME/.local/bin/todo\" watch; sleep 1; done")
 
 (defvar todo_input "")
 (defvar view "tasks")
+(defvar stats_range "week")
 (defvar pending_delete "")
 (defvar renaming "")
 (defvar rename_input "")
@@ -20,13 +21,18 @@
   (box :class "card" :orientation "v" :space-evenly false :spacing 10
     (box :class "header" :space-evenly false :spacing 6
       (button :class "list-switch ${view == 'lists' ? 'open' : ''}"
+        :active {view != "stats"}
         :timeout "5s"
-        :tooltip {view == "lists" ? "Back to tasks" : "Show lists"}
         :onclick "\"$HOME/.local/bin/eww\" --config '${EWW_CONFIG_DIR}' update view=${view == 'lists' ? 'tasks' : 'lists'} pending_delete='' renaming=''"
         (box :space-evenly false :spacing 6
-          (label :class "heading" :xalign 0 :limit-width 24 :text {jq(state.lists, '[.[] | select(.active) | .name][0] // "To-do"', 'r')})
-          (label :class "caret" :text {view == "lists" ? "▴" : "▾"})))
-      (label :class "count" :xalign 1 :hexpand true :visible {view == "tasks"} :text "${jq(state.tasks, '[.[] | select(.done | not)] | length')} open"))
+          (label :class "heading" :xalign 0 :limit-width 24 :text {view == "stats" ? "Stats" : jq(state.lists, '[.[] | select(.active) | .name][0] // "To-do"', 'r')})
+          (label :class "caret" :visible {view != "stats"} :text {view == "lists" ? "▴" : "▾"})))
+      (box :hexpand true :halign "end" :space-evenly false :spacing 6
+        (label :class "count" :xalign 1 :visible {view == "tasks"} :text "${jq(state.tasks, '[.[] | select(.done | not)] | length')} open")
+        (button :class "stats-toggle ${view == 'stats' ? 'open' : ''}"
+          :timeout "5s"
+          :onclick "\"$HOME/.local/bin/eww\" --config '${EWW_CONFIG_DIR}' update view=${view == 'stats' ? 'tasks' : 'stats'} stats_range=week pending_delete='' renaming=''"
+          "📊")))
     (box :class "tasks-view" :orientation "v" :space-evenly false :spacing 10 :visible {view == "tasks"}
       (input :class "add"
         :value todo_input
@@ -59,19 +65,61 @@ EWW_TODO_TITLE_7F3A9C")
           :timeout "5s"
           :onaccept "'${EWW_CONFIG_DIR}/action.sh' list-new <<'EWW_TODO_LIST_NEW_B62E1D' && \"$HOME/.local/bin/eww\" --config '${EWW_CONFIG_DIR}' update list_input='' view=tasks pending_delete='' renaming=''
 {}
-EWW_TODO_LIST_NEW_B62E1D")))))
+EWW_TODO_LIST_NEW_B62E1D")))
+    (stats-view
+      :r {jq(stats_range == "month" ? state.stats.month : state.stats.week, '. // {} | {label: (.label // ""), tracked: (.tracked // 0), rate: (if .rate == null then "—" else (.rate | tostring) + "%" end), ratio: ((.done // 0 | tostring) + "/" + (.tracked // 0 | tostring)), active: ((.active_days // 0 | tostring) + "/" + (.days // 0 | tostring)), tasks: [(.tasks // [])[] | {title: .title, ratio: ((.done | tostring) + "/" + (.tracked | tostring)), rate: (if .rate == null then "—" else (.rate | tostring) + "%" end)}]}')}
+      :streak {jq(state.stats, '((.streak.current // 0) | tostring) + " · best " + ((.streak.best // 0) | tostring)', 'r')})))
+
+(defwidget stats-view [r streak]
+  (box :class "stats-view" :orientation "v" :space-evenly false :spacing 10 :visible {view == "stats"}
+    (box :class "range-switch" :space-evenly true :spacing 2
+      (button :class "range ${stats_range == 'week' ? 'active' : ''}"
+        :timeout "5s"
+        :onclick "\"$HOME/.local/bin/eww\" --config '${EWW_CONFIG_DIR}' update stats_range=week"
+        "7 days")
+      (button :class "range ${stats_range == 'month' ? 'active' : ''}"
+        :timeout "5s"
+        :onclick "\"$HOME/.local/bin/eww\" --config '${EWW_CONFIG_DIR}' update stats_range=month"
+        "Month"))
+    (label :class "range-label" :xalign 0 :text {r.label})
+    (box :class "empty" :visible {r.tracked == 0}
+      (label :class "empty-label" :xalign 0 :text "No data yet."))
+    (box :class "tiles" :orientation "v" :space-evenly false :spacing 8 :visible {r.tracked > 0}
+      (box :space-evenly true :spacing 8
+        (stat-tile :value {r.rate} :caption "completion")
+        (stat-tile :value {r.ratio} :caption "done / tracked"))
+      (box :space-evenly true :spacing 8
+        (stat-tile :value {r.active} :caption "active days")
+        (stat-tile :value streak :caption "streak")))
+    (scroll :class "list"
+      :visible {r.tracked > 0}
+      :hscroll false
+      :vscroll true
+      :height {min(max(arraylength(r.tasks), 1), 13) * 36}
+      (box :class "rows" :orientation "v" :space-evenly false
+        (for t in {r.tasks}
+          (stat-row :t t))))))
+
+(defwidget stat-tile [value caption]
+  (box :class "tile" :orientation "v" :space-evenly false :spacing 2
+    (label :class "tile-value" :xalign 0 :text value)
+    (label :class "tile-caption" :xalign 0 :text caption)))
+
+(defwidget stat-row [t]
+  (box :class "row stat-row" :space-evenly false :spacing 10 :height 36
+    (label :class "title" :xalign 0 :hexpand true :truncate true :text {t.title})
+    (label :class "stat-ratio" :xalign 1 :text {t.ratio})
+    (label :class "stat-rate" :xalign 1 :width 44 :text {t.rate})))
 
 (defwidget task-row [task]
   (box :class "row ${task.done ? 'done' : ''} ${pending_delete == 'task:' + task.id ? 'pending' : ''}" :space-evenly false :spacing 6 :height 36
     (button :class "toggle"
       :timeout "5s"
-      :tooltip {task.done ? "Mark as not done" : "Mark as done"}
       :onclick "'${EWW_CONFIG_DIR}/action.sh' toggle ${task.id}; \"$HOME/.local/bin/eww\" --config '${EWW_CONFIG_DIR}' update pending_delete=''"
       {task.done ? "☑" : "☐"})
-    (label :class "title" :xalign 0 :hexpand true :truncate true :tooltip {task.title} :text {task.title})
+    (label :class "title" :xalign 0 :hexpand true :truncate true :text {task.title})
     (button :class "delete"
       :timeout "5s"
-      :tooltip {task.shared ? "Remove from this list" : "Delete"}
       :onclick "if ${task.shared} || [ '${pending_delete}' = 'task:${task.id}' ]; then '${EWW_CONFIG_DIR}/action.sh' remove ${task.id}; \"$HOME/.local/bin/eww\" --config '${EWW_CONFIG_DIR}' update pending_delete=''; else \"$HOME/.local/bin/eww\" --config '${EWW_CONFIG_DIR}' update pending_delete='task:${task.id}'; fi"
       {pending_delete == "task:" + task.id ? "Delete?" : "×"})))
 
@@ -81,7 +129,6 @@ EWW_TODO_LIST_NEW_B62E1D")))))
       (button :class "list-name"
         :hexpand true
         :timeout "5s"
-        :tooltip {item.name}
         :onclick "'${EWW_CONFIG_DIR}/action.sh' switch ${item.id} && \"$HOME/.local/bin/eww\" --config '${EWW_CONFIG_DIR}' update view=tasks pending_delete='' renaming=''"
         (label :class "title" :xalign 0 :truncate true :text {item.name}))
       (input :class "rename"
@@ -93,7 +140,6 @@ EWW_TODO_LIST_NEW_B62E1D")))))
 EWW_TODO_LIST_RENAME_4D8E2B"))
     (button :class "edit"
       :timeout "5s"
-      :tooltip {renaming == item.id ? "Cancel rename" : "Rename"}
       :onclick "if [ '${renaming}' = '${item.id}' ]; then \"$HOME/.local/bin/eww\" --config '${EWW_CONFIG_DIR}' update renaming='' rename_input='' pending_delete=''; else \"$HOME/.local/bin/eww\" --config '${EWW_CONFIG_DIR}' update pending_delete='' rename_input=\"$(cat <<'EWW_TODO_LIST_NAME_9C1F5A'
 ${item.name}
 EWW_TODO_LIST_NAME_9C1F5A
@@ -102,6 +148,5 @@ EWW_TODO_LIST_NAME_9C1F5A
     (button :class "delete"
       :visible {!item.inbox}
       :timeout "5s"
-      :tooltip "Delete list"
       :onclick "if [ '${pending_delete}' = 'list:${item.id}' ]; then '${EWW_CONFIG_DIR}/action.sh' list-delete ${item.id}; \"$HOME/.local/bin/eww\" --config '${EWW_CONFIG_DIR}' update pending_delete='' renaming=''; else \"$HOME/.local/bin/eww\" --config '${EWW_CONFIG_DIR}' update pending_delete='list:${item.id}' renaming=''; fi"
       {pending_delete == "list:" + item.id ? "Delete?" : "×"})))

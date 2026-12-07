@@ -161,7 +161,8 @@ def assert_refreshed(env, eww_dir=EWW_DIR):
     calls = [c for c in eww_calls(env) if "update" in c]
     assert calls, "no eww update call"
     payload = state_json(env)
-    assert payload == f'{{"tasks":{list_json(env)},"lists":{lists_json(env)}}}'
+    assert payload.startswith(f'{{"tasks":{list_json(env)},"lists":{lists_json(env)},"stats":')
+    assert list(json.loads(payload)) == ["tasks", "lists", "stats"]
     assert calls[-1] == ["--config", str(eww_dir), "update", f"state={payload}"]
 
 
@@ -276,12 +277,12 @@ def test_refresh_only(env):
 def test_refresh_of_empty_db(env):
     result = run(ACTION, "refresh", env=env)
     assert result.returncode == 0, result.stderr
-    assert eww_calls(env)[-1] == [
-        "--config",
-        str(EWW_DIR),
-        "update",
-        'state={"tasks":[],"lists":[{"id":1,"name":"Inbox","active":true}]}',
-    ]
+    call = eww_calls(env)[-1]
+    assert call[:3] == ["--config", str(EWW_DIR), "update"]
+    assert call[3] == f"state={state_json(env)}"
+    assert call[3].startswith(
+        'state={"tasks":[],"lists":[{"id":1,"name":"Inbox","active":true}],"stats":'
+    )
 
 
 def test_refresh_skipped_when_todo_fails(env):

@@ -200,7 +200,8 @@ tests/test_cli.py
 ## 10. Phase 3: Multiple lists, and later
 - Phase 3 is list management, designed in `Discussions/feature/multiple-list.md` (D1–D15): create, rename, delete and switch lists; link tasks by adding an existing title; "remove from list" that deletes a task left in no list. It works from both the CLI and the widget. No "all tasks" view is needed. The run is tracked in `Discussions/COORDINATION_phase3.md`.
 - Phase 4 (revised, branch `fix/deflisten`): the socket daemon was dropped as more than the app needs. `todo watch` checks `PRAGMA data_version` and the date about once a second and prints `{"tasks":[...],"lists":[...]}` only on change. Eww reads it with one `deflisten state` that replaces both defpolls. `action.sh` refreshes with `todo state`.
-- Later: an analytics panel built from `daily_tracking` and `list_activations`, and the visual design pass.
+- Analytics (branch `feature/tracker-analytics`): a numbers-only stats tab in the widget and `todo stats`, built from `daily_tracking`, designed in `Discussions/feature/tracker_analytics.md` (T1–T16). The run is tracked in `Discussions/COORDINATION_analytics.md`.
+- Later: charts and per-list analytics, and the visual design pass.
 
 ## 11. Decision log
 The full question-by-question record (Q1–Q33) is in `continuation/grilling_session_info.md`. The follow-up session settled the rest:

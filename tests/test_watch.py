@@ -5,11 +5,49 @@ import signal
 import subprocess
 import sys
 import time
+import sqlite3
 from contextlib import closing
+from datetime import date, timedelta
 
 import pytest
 
-from todo_app import cli, db, repository
+from todo_app import cli, db, repository, stats
+
+MONTHS = [
+    "January", "February", "March", "April", "May", "June", "July",
+    "August", "September", "October", "November", "December",
+]
+
+
+def expected_range(label, start, end, done, tracked, active_days, tasks):
+    return {
+        "label": label,
+        "from": start.isoformat(),
+        "to": end.isoformat(),
+        "done": done,
+        "tracked": tracked,
+        "rate": done * 100 // tracked if tracked else None,
+        "active_days": active_days,
+        "days": (end - start).days + 1,
+        "tasks": tasks,
+    }
+
+
+def expected_stats(streak, done, tracked, active_days, tasks):
+    end = date.today()
+    week = expected_range(
+        "Last 7 days", end - timedelta(days=6), end, done, tracked, active_days, tasks
+    )
+    month = expected_range(
+        f"{MONTHS[end.month - 1]} {end.year}",
+        end.replace(day=1),
+        end,
+        done,
+        tracked,
+        active_days,
+        tasks,
+    )
+    return {"streak": streak, "week": week, "month": month}
 
 LINE_TIMEOUT = 5.0
 QUIET_PERIOD = 0.6
@@ -101,11 +139,17 @@ def test_state_prints_payload(todo):
     result = todo("state")
     assert result.returncode == 0
     assert result.stderr == ""
-    assert result.stdout == (
+    prefix = (
         '{"tasks":[{"id":2,"title":"Café ☕","done":true,"shared":false}],'
         '"lists":[{"id":1,"name":"Inbox","active":false},'
-        '{"id":2,"name":"Work","active":true}]}\n'
+        '{"id":2,"name":"Work","active":true}],"stats":'
     )
+    assert result.stdout.startswith(prefix)
+    assert result.stdout.endswith("}\n")
+    tasks = [{"id": 2, "title": "Café ☕", "done": 1, "tracked": 1, "rate": 100}]
+    expected = expected_stats({"current": 1, "best": 1}, 1, 1, 1, tasks)
+    assert result.stdout == prefix + cli.to_json(expected) + "}\n"
+    assert list(json.loads(result.stdout)) == ["tasks", "lists", "stats"]
 
 
 def test_state_matches_list_and_lists_json(todo):
@@ -118,8 +162,10 @@ def test_state_matches_list_and_lists_json(todo):
     state = todo("state").stdout
     tasks = todo("list", "--json").stdout
     lists = todo("lists", "--json").stdout
-    assert state == '{"tasks":' + tasks.rstrip("\n") + ',"lists":' + lists.rstrip("\n") + "}\n"
+    head = '{"tasks":' + tasks.rstrip("\n") + ',"lists":' + lists.rstrip("\n") + ',"stats":'
+    assert state.startswith(head)
     payload = json.loads(state)
+    assert state == head + cli.to_json(payload["stats"]) + "}\n"
     assert payload["tasks"] == json.loads(tasks)
     assert payload["lists"] == json.loads(lists)
 
@@ -280,3 +326,76 @@ def test_watch_loop_error_reports_and_continues(conn, today, monkeypatch, capsys
     cli.watch_loop(Conn(), 0.01, emitted.append, stop=lambda: len(ticks) >= 4, sleep=ticks.append)
     assert capsys.readouterr().err == "todo: error: boom\n"
     assert len(emitted) == 1
+
+
+def test_state_stats_key_matches_stats_payload(conn, today):
+    with db.transaction(conn):
+        repository.ensure_active_list_activated(conn, today)
+        repository.add_or_link_task(conn, "Read", today)
+        repository.add_or_link_task(conn, "Walk", today)
+        repository.toggle_task(conn, 1, today)
+    line = cli.read_state(conn, today)
+    payload = json.loads(line)
+    assert list(payload) == ["tasks", "lists", "stats"]
+    assert payload["stats"] == stats.stats_payload(conn, today)
+    assert payload["stats"]["week"]["rate"] == 50
+    assert payload["stats"]["streak"] == {"current": 1, "best": 1}
+    assert line == (
+        '{"tasks":' + cli.to_json(cli.task_items(repository.list_tasks(conn, today)))
+        + ',"lists":' + cli.to_json(cli.list_items(repository.list_lists(conn)))
+        + ',"stats":' + cli.to_json(stats.stats_payload(conn, today)) + "}"
+    )
+
+
+def test_state_empty_db_stats(todo):
+    payload = json.loads(todo("state").stdout)
+    assert payload["stats"] == expected_stats({"current": 0, "best": 0}, 0, 0, 0, [])
+    assert payload["stats"]["week"]["rate"] is None
+
+
+def test_watch_emits_again_after_tick(todo, watcher):
+    todo("add", "Read")
+    w = watcher()
+    first = json.loads(w.next_line())
+    assert first["stats"]["week"]["done"] == 0
+    assert first["stats"]["streak"]["current"] == 0
+    assert todo("toggle", "1").returncode == 0
+    line = w.next_line()
+    assert line == todo("state").stdout
+    payload = json.loads(line)
+    assert payload["stats"]["week"]["done"] == 1
+    assert payload["stats"]["week"]["rate"] == 100
+    assert payload["stats"]["month"]["tasks"][0]["rate"] == 100
+    assert payload["stats"]["streak"] == {"current": 1, "best": 1}
+
+
+def _broken_stats(conn, today):
+    raise sqlite3.OperationalError("stats broke")
+
+
+def test_t16_stats_error_fails_read_state(conn, today, monkeypatch):
+    monkeypatch.setattr(stats, "stats_payload", _broken_stats)
+    with pytest.raises(sqlite3.OperationalError, match="stats broke"):
+        cli.read_state(conn, today)
+    assert conn.execute("SELECT COUNT(*) FROM list_activations").fetchone()[0] == 0
+
+
+def test_t16_stats_todo_error_fails_state_command(db_file, monkeypatch, capsys):
+    def broken(conn, today):
+        raise repository.TodoError("stats broke")
+
+    monkeypatch.setattr(stats, "stats_payload", broken)
+    assert cli.main(["state"]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == "todo: error: stats broke\n"
+
+
+def test_t16_stats_error_fails_watch_tick(conn, today, monkeypatch, capsys):
+    monkeypatch.setattr(cli, "today", lambda: today)
+    monkeypatch.setattr(stats, "stats_payload", _broken_stats)
+    emitted = []
+    ticks = []
+    cli.watch_loop(conn, 0.01, emitted.append, stop=lambda: len(ticks) >= 2, sleep=ticks.append)
+    assert emitted == []
+    assert capsys.readouterr().err == "todo: error: stats broke\n"

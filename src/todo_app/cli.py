@@ -10,7 +10,7 @@ from collections.abc import Callable
 from contextlib import closing
 from datetime import date
 
-from todo_app import db, repository
+from todo_app import db, repository, stats
 from todo_app.repository import TodoError
 
 
@@ -38,6 +38,7 @@ def state_line(conn, today: str) -> str:
         {
             "tasks": task_items(repository.list_tasks(conn, today)),
             "lists": list_items(repository.list_lists(conn)),
+            "stats": stats.stats_payload(conn, today),
         }
     )
 
@@ -87,6 +88,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     subparsers.add_parser("state")
 
+    stats_parser = subparsers.add_parser("stats")
+    stats_parser.add_argument("--range", choices=("week", "month"), default="week")
+    stats_parser.add_argument("--json", action="store_true")
+
     watch = subparsers.add_parser("watch")
     watch.add_argument("--interval", type=_positive_interval, default=1.0)
 
@@ -135,6 +140,37 @@ def _run_lists(conn, args: argparse.Namespace, today: str) -> list[str]:
     return [f"{'*' if l.active else ' '} {l.id:>{width}}  {l.name}" for l in lists]
 
 
+def _percent(rate: int | None) -> str:
+    return "—" if rate is None else f"{rate}%"
+
+
+def _run_stats(conn, args: argparse.Namespace, today: str) -> list[str]:
+    if args.range == "month":
+        result = stats.month_stats(conn, today)
+    else:
+        result = stats.week_stats(conn, today)
+    streak = stats.streaks(conn, today)
+    if args.json:
+        return [to_json({**result, "streak": streak})]
+    lines = [
+        f"{result['label']} ({result['from']} to {result['to']})",
+        f"{_percent(result['rate'])}  {result['done']}/{result['tracked']} done  "
+        f"{result['active_days']}/{result['days']} active days",
+        f"streak {streak['current']} · best {streak['best']}",
+    ]
+    if not result["tasks"]:
+        return [*lines, "No data yet."]
+    counts = [f"{t['done']}/{t['tracked']}" for t in result["tasks"]]
+    width = max(len(c) for c in counts)
+    return [
+        *lines,
+        *(
+            f"{_percent(t['rate']):>4}  {c:>{width}}  {t['title']}"
+            for t, c in zip(result["tasks"], counts)
+        ),
+    ]
+
+
 def _run_tasks(conn, args: argparse.Namespace, today: str) -> list[str]:
     if args.command == "add":
         task, linked = repository.add_or_link_task(conn, args.title, today)
@@ -171,6 +207,8 @@ def run(conn, args: argparse.Namespace, today: str) -> list[str]:
         repository.ensure_active_list_activated(conn, today)
         if args.command == "lists":
             return _run_lists(conn, args, today)
+        if args.command == "stats":
+            return _run_stats(conn, args, today)
         return _run_tasks(conn, args, today)
 
 
