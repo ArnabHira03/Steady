@@ -1,9 +1,39 @@
-$bg: rgba(24, 26, 32, 0.93);
-$fg: #e6e8ee;
-$muted: #8a8f9c;
-$accent: #7aa2f7;
-$danger: #f7768e;
-$line: rgba(255, 255, 255, 0.08);
+$ground: #2A2233;
+$raise: #362E3D;
+$raise-hover: #3C3343;
+$ink: #EFE6D8;
+$soft: #B9AD9C;
+$mute: #A69AAC;
+$done: #B8ADBB;
+$brass: #C9A25A;
+$sage: #8FB59A;
+$rose: #D08A8F;
+$hairline: rgba(239, 230, 216, 0.10);
+$wash: rgba(239, 230, 216, 0.05);
+$press: rgba(239, 230, 216, 0.09);
+$brass-tint: rgba(201, 162, 90, 0.12);
+$just-tint: rgba(201, 162, 90, 0.20);
+$brass-track: rgba(201, 162, 90, 0.22);
+$sage-track: rgba(239, 222, 196, 0.12);
+$rose-tint: rgba(208, 138, 143, 0.12);
+$rose-press: rgba(208, 138, 143, 0.20);
+$rose-row: rgba(208, 138, 143, 0.20);
+$rose-hover: #DCA0A4;
+$ease: cubic-bezier(0.16, 1, 0.3, 1);
+
+@mixin settle {
+  transition-property: background-color, color, opacity;
+  transition-duration: 180ms;
+  transition-timing-function: $ease;
+}
+
+@mixin focus-ring {
+  border: 1px solid transparent;
+
+  &:focus {
+    border-color: $brass;
+  }
+}
 
 * {
   all: unset;
@@ -14,236 +44,508 @@ window {
 }
 
 .card {
-  background-color: $bg;
-  border: 1px solid $line;
-  border-radius: 14px;
-  padding: 14px;
-  color: $fg;
-  font-family: "Inter", "Noto Sans", sans-serif;
+  background-color: $ground;
+  border: 1px solid $hairline;
+  border-radius: 16px;
+  padding: 16px;
+  color: $ink;
+  font-family: "Inter", sans-serif;
   font-size: 13px;
+  font-weight: 400;
+}
+
+.icon {
+  font-family: "JetBrainsMono Nerd Font";
+  font-weight: 400;
+}
+
+.header {
+  min-height: 32px;
+}
+
+.list-switch {
+  @include settle;
+  @include focus-ring;
+  border-radius: 8px;
+  padding: 4px 8px;
+  margin-left: -8px;
+
+  &:hover {
+    background-color: $wash;
+  }
+
+  &:active {
+    background-color: $press;
+  }
+
+  &.open {
+    background-color: $raise;
+  }
 }
 
 .heading {
   font-size: 15px;
-  font-weight: bold;
-}
-
-.list-switch {
-  border-radius: 8px;
-  padding: 3px 8px;
-  margin-left: -8px;
-}
-
-.list-switch:hover,
-.list-switch.open {
-  background-color: rgba(255, 255, 255, 0.06);
+  font-weight: 600;
+  color: $ink;
 }
 
 .caret {
-  color: $muted;
-  font-size: 11px;
+  @include settle;
+  color: $ink;
+  font-size: 14px;
 }
 
 .list-switch:hover .caret,
 .list-switch.open .caret {
-  color: $accent;
+  color: $brass;
 }
 
-.count {
-  color: $muted;
-  font-size: 12px;
-}
-
-.add {
-  background-color: rgba(255, 255, 255, 0.06);
-  border: 1px solid $line;
-  border-radius: 8px;
-  padding: 7px 10px;
-  color: $fg;
-  caret-color: $accent;
-}
-
-.add:focus,
-.rename:focus {
-  border-color: $accent;
-}
-
-.add selection,
-.rename selection {
-  background-color: rgba(122, 162, 247, 0.4);
-}
-
-.rename {
-  background-color: rgba(255, 255, 255, 0.06);
-  border: 1px solid $accent;
-  border-radius: 6px;
-  padding: 3px 8px;
-  margin: 4px 0;
-  color: $fg;
-  caret-color: $accent;
-}
-
-.new-list-label {
-  color: $muted;
-  font-size: 12px;
-}
-
-.empty-label {
-  color: $muted;
-  padding: 6px 4px;
-}
-
-.row {
-  border-radius: 8px;
-  padding: 0 4px;
-}
-
-.row:hover {
-  background-color: rgba(255, 255, 255, 0.05);
-}
-
-.toggle,
-.edit,
-.delete {
-  min-width: 24px;
-  min-height: 24px;
-  border-radius: 6px;
-  font-size: 17px;
-  color: $muted;
-}
-
-.toggle:hover {
-  color: $accent;
-  background-color: rgba(122, 162, 247, 0.12);
-}
-
-.edit:hover {
-  color: $accent;
-  background-color: rgba(122, 162, 247, 0.12);
-}
-
-.edit {
-  font-size: 14px;
-}
-
-.delete:hover {
-  color: $danger;
-  background-color: rgba(247, 118, 142, 0.12);
-}
-
-.list-name {
-  border-radius: 6px;
-  padding: 0 4px;
-  min-height: 28px;
-}
-
-.list-name:hover {
-  color: $accent;
-}
-
-.list-row.active {
-  background-color: rgba(122, 162, 247, 0.14);
-}
-
-.list-row.active .list-name {
-  color: $accent;
-  font-weight: bold;
-}
-
-.row.pending {
-  background-color: rgba(247, 118, 142, 0.1);
-}
-
-.row.pending .delete {
-  color: $danger;
-  font-size: 12px;
-  font-weight: bold;
-  padding: 0 6px;
-  background-color: rgba(247, 118, 142, 0.16);
-}
-
-.row.done .title {
-  color: $muted;
-  text-decoration: line-through;
-}
-
-.row.done .toggle {
-  color: $accent;
+.date {
+  color: $soft;
+  font-size: 13px;
 }
 
 .stats-toggle {
-  min-width: 26px;
-  min-height: 24px;
-  border-radius: 6px;
-  font-size: 14px;
-  opacity: 0.75;
+  @include settle;
+  min-width: 64px;
+  @include focus-ring;
+  border-radius: 8px;
+  padding: 4px 8px;
+  color: $soft;
+  font-size: 13px;
+
+  .icon {
+    font-size: 13px;
+  }
+
+  &:hover {
+    background-color: $wash;
+    color: $ink;
+  }
+
+  &:active {
+    background-color: $press;
+    color: $ink;
+  }
+
+  &.open {
+    background-color: $raise;
+    color: $ink;
+  }
+
+  &.open .icon {
+    color: $brass;
+  }
 }
 
-.stats-toggle:hover,
-.stats-toggle.open {
+.today {
+  margin: 4px 0;
+}
+
+.ring-week {
+  @include settle;
+  color: $brass;
+  background-color: $brass-track;
+}
+
+.ring-today {
+  @include settle;
+  color: $sage;
+  background-color: $sage-track;
+}
+
+.ring-label {
+  color: $ink;
+  font-size: 16px;
+  font-weight: 600;
+  font-feature-settings: "tnum";
+}
+
+.next-title {
+  color: $ink;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.next-meta {
+  color: $soft;
+  font-size: 12px;
+  font-feature-settings: "tnum";
+}
+
+.add-field {
+  @include settle;
+  background-color: $raise;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  padding: 8px 12px 8px 9px;
+
+  &:hover {
+    background-color: $raise-hover;
+  }
+}
+
+.add-icon {
+  @include settle;
+  min-width: 16px;
+  margin-right: 10px;
+  color: $mute;
+  font-size: 14px;
+}
+
+.add-field:hover .add-icon {
+  color: $brass;
+}
+
+.add,
+.rename {
+  @include settle;
+  caret-color: $brass;
+
+  selection {
+    background-color: rgba(201, 162, 90, 0.35);
+    color: $ink;
+  }
+}
+
+.add {
+  background-color: transparent;
+  border: none;
+  padding: 0;
+  color: $soft;
+  font-size: 13px;
+
+  &:focus {
+    color: $ink;
+  }
+}
+
+.rename {
+  background-color: $raise;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 4px 4px;
+  margin: 4px 0;
+  color: $ink;
+  font-size: 14px;
+
+  &:hover {
+    background-color: $raise-hover;
+  }
+
+  &:focus {
+    border-color: $brass;
+  }
+}
+
+.new-list {
+  margin-top: 8px;
+}
+
+.new-list-label {
+  color: $soft;
+  font-size: 12px;
+  margin-left: 9px;
+}
+
+.empty {
+  padding: 0;
+}
+
+.empty-label {
+  color: $soft;
+  font-size: 13px;
+  padding: 8px 4px;
+}
+
+.tasks-view .empty-label {
+  padding-left: 44px;
+}
+
+.row {
+  @include settle;
+  min-height: 36px;
+  border-radius: 8px;
+  padding: 0 4px;
+  font-size: 14px;
+
+  &:hover {
+    background-color: $wash;
+  }
+
+  &.just {
+    background-color: $just-tint;
+  }
+
+  &.pending {
+    background-color: $rose-row;
+  }
+}
+
+.title {
+  @include settle;
+  color: $ink;
+  font-size: 14px;
+}
+
+.row.done .title {
+  color: $done;
+  text-decoration: line-through;
+}
+
+.toggle {
+  @include settle;
+  @include focus-ring;
+  min-width: 26px;
+  min-height: 26px;
+  border-radius: 999px;
+
+  &:hover {
+    background-color: $wash;
+  }
+
+  &:active {
+    background-color: $press;
+  }
+}
+
+.tick {
+  @include settle;
+  min-width: 13px;
+  min-height: 13px;
+  border: 1.5px solid $mute;
+  border-radius: 999px;
+  background-color: transparent;
+}
+
+.row:hover .tick,
+.toggle:hover .tick {
+  border-color: $sage;
+}
+
+.toggle:active .tick {
+  background-color: $sage-track;
+  border-color: $sage;
+}
+
+.toggle:focus .tick {
+  border-color: $brass;
+}
+
+.row.done .tick {
+  background-color: $sage;
+  border-color: $sage;
+}
+
+.row.done .toggle:active .tick {
+  background-color: $sage-track;
+}
+
+.edit,
+.delete {
+  @include settle;
+  @include focus-ring;
+  min-width: 26px;
+  min-height: 26px;
+  border-radius: 8px;
+  color: $mute;
+  font-size: 14px;
+}
+
+.edit {
+  &:hover {
+    background-color: $wash;
+    color: $brass;
+  }
+
+  &:active {
+    background-color: $brass-tint;
+    color: $brass;
+  }
+}
+
+.tasks-view .delete {
+  opacity: 0.35;
+}
+
+.tasks-view .row:hover .delete,
+.tasks-view .row.pending .delete,
+.tasks-view .delete:hover,
+.tasks-view .delete:focus {
   opacity: 1;
-  background-color: rgba(122, 162, 247, 0.14);
+}
+
+.delete {
+  &:hover {
+    background-color: $rose-tint;
+    color: $rose;
+  }
+
+  &:active {
+    background-color: $rose-press;
+    color: $rose;
+  }
+}
+
+.list-row.inbox .edit {
+  margin-right: 34px;
+}
+
+.more-hint {
+  color: $mute;
+  font-size: 12px;
+  padding-left: 44px;
+}
+
+.row.pending .delete {
+  background-color: $rose;
+  color: $ground;
+  font-family: "Inter", sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 0 8px;
+
+  &:hover {
+    background-color: $rose-hover;
+    color: $ground;
+  }
+
+  &:active {
+    background-color: $rose;
+    color: $ground;
+  }
+
+  &:focus {
+    border-color: $brass;
+  }
+}
+
+.list-name {
+  @include settle;
+  @include focus-ring;
+  border-radius: 8px;
+  padding: 0 4px;
+  min-height: 28px;
+
+  &:hover .title {
+    color: $brass;
+  }
+
+  &:active {
+    background-color: $press;
+  }
+}
+
+.list-row.active {
+  background-color: $raise;
+
+  .title {
+    font-weight: 600;
+    color: $ink;
+  }
+}
+
+.list-row.active.pending {
+  background-color: $rose-row;
 }
 
 .range-switch {
-  background-color: rgba(255, 255, 255, 0.06);
-  border: 1px solid $line;
-  border-radius: 8px;
+  background-color: $raise;
+  border-radius: 10px;
   padding: 2px;
 }
 
 .range {
-  border-radius: 6px;
-  padding: 4px 10px;
-  color: $muted;
+  @include settle;
+  @include focus-ring;
+  border-radius: 8px;
+  padding: 4px 12px;
+  color: $soft;
   font-size: 12px;
-}
 
-.range:hover {
-  color: $fg;
-}
+  &:hover {
+    color: $ink;
+    background-color: $wash;
+  }
 
-.range.active {
-  background-color: rgba(122, 162, 247, 0.18);
-  color: $accent;
-  font-weight: bold;
+  &:active {
+    background-color: $press;
+  }
+
+  &.active {
+    background-color: $brass-tint;
+    color: $brass;
+    font-weight: 600;
+  }
 }
 
 .range-label {
-  color: $muted;
+  color: $soft;
   font-size: 12px;
   padding: 0 4px;
 }
 
 .tile {
-  background-color: rgba(255, 255, 255, 0.04);
-  border: 1px solid $line;
-  border-radius: 10px;
-  padding: 8px 10px;
+  background-color: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 4px;
 }
 
 .tile-value {
+  color: $ink;
   font-size: 20px;
-  font-weight: bold;
+  font-weight: 600;
+  font-feature-settings: "tnum";
 }
 
 .tile-caption {
-  color: $muted;
-  font-size: 11px;
-}
-
-.stat-ratio {
-  color: $muted;
+  color: $soft;
   font-size: 12px;
 }
 
+.stat-ratio {
+  color: $soft;
+  font-size: 12px;
+  font-feature-settings: "tnum";
+}
+
 .stat-rate {
-  color: $accent;
-  font-weight: bold;
+  color: $ink;
+  font-weight: 600;
+  font-feature-settings: "tnum";
+}
+
+scrollbar {
+  background-color: transparent;
+}
+
+scrollbar trough {
+  background-color: transparent;
+}
+
+.list undershoot.top {
+  background-image: linear-gradient(to bottom, rgba(42, 34, 51, 0.95), rgba(42, 34, 51, 0));
+  background-size: 100% 20px;
+  background-repeat: no-repeat;
+  background-position: center top;
+}
+
+.list undershoot.bottom {
+  background-image: linear-gradient(to top, rgba(42, 34, 51, 0.95), rgba(42, 34, 51, 0));
+  background-size: 100% 20px;
+  background-repeat: no-repeat;
+  background-position: center bottom;
 }
 
 scrollbar slider {
-  background-color: rgba(255, 255, 255, 0.18);
+  @include settle;
+  background-color: rgba(239, 230, 216, 0.14);
   border-radius: 4px;
   min-width: 4px;
+  min-height: 24px;
+
+  &:hover {
+    background-color: rgba(239, 230, 216, 0.24);
+  }
 }
