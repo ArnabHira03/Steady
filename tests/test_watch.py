@@ -55,7 +55,7 @@ QUIET_PERIOD = 0.6
 
 @pytest.fixture
 def env(db_file):
-    return {**os.environ, "EWW_TODO_DB": str(db_file)}
+    return {**os.environ, "STEADY_DB": str(db_file)}
 
 
 @pytest.fixture
@@ -324,7 +324,7 @@ def test_watch_loop_error_reports_and_continues(conn, today, monkeypatch, capsys
     emitted = []
     ticks = []
     cli.watch_loop(Conn(), 0.01, emitted.append, stop=lambda: len(ticks) >= 4, sleep=ticks.append)
-    assert capsys.readouterr().err == "todo: error: boom\n"
+    assert capsys.readouterr().err == "steady: error: boom\n"
     assert len(emitted) == 1
 
 
@@ -388,7 +388,7 @@ def test_t16_stats_todo_error_fails_state_command(db_file, monkeypatch, capsys):
     assert cli.main(["state"]) == 1
     captured = capsys.readouterr()
     assert captured.out == ""
-    assert captured.err == "todo: error: stats broke\n"
+    assert captured.err == "steady: error: stats broke\n"
 
 
 def test_t16_stats_error_fails_watch_tick(conn, today, monkeypatch, capsys):
@@ -398,4 +398,4 @@ def test_t16_stats_error_fails_watch_tick(conn, today, monkeypatch, capsys):
     ticks = []
     cli.watch_loop(conn, 0.01, emitted.append, stop=lambda: len(ticks) >= 2, sleep=ticks.append)
     assert emitted == []
-    assert capsys.readouterr().err == "todo: error: stats broke\n"
+    assert capsys.readouterr().err == "steady: error: stats broke\n"

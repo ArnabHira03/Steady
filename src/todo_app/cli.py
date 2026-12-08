@@ -60,7 +60,7 @@ def _positive_interval(text: str) -> float:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="todo")
+    parser = argparse.ArgumentParser(prog="steady")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     add = subparsers.add_parser("add")
@@ -214,7 +214,7 @@ def run(conn, args: argparse.Namespace, today: str) -> list[str]:
 
 def _print_error(exc: Exception) -> None:
     try:
-        print(f"todo: error: {exc}", file=sys.stderr, flush=True)
+        print(f"steady: error: {exc}", file=sys.stderr, flush=True)
     except (OSError, ValueError):
         pass
 
@@ -287,7 +287,7 @@ def main(argv: list[str] | None = None) -> int:
         with closing(db.connect()) as conn:
             lines = run(conn, args, today())
     except TodoError as exc:
-        print(f"todo: error: {exc}", file=sys.stderr)
+        print(f"steady: error: {exc}", file=sys.stderr)
         return 1
     for line in lines:
         print(line)

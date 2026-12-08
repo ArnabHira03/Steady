@@ -68,7 +68,7 @@ def env(db_file, tmp_path):
     bin_dir.mkdir()
     state = tmp_path / "eww-state"
     state.mkdir()
-    todo = bin_dir / "todo"
+    todo = bin_dir / "steady"
     todo.write_text(f'#!/usr/bin/env bash\nexec "{sys.executable}" -m todo_app "$@"\n')
     todo.chmod(0o755)
     eww = bin_dir / "eww"
@@ -76,10 +76,10 @@ def env(db_file, tmp_path):
     eww.chmod(0o755)
     environ = dict(os.environ)
     environ.update(
-        TODO_BIN=str(todo),
+        STEADY_BIN=str(todo),
         EWW_BIN=str(eww),
         FAKE_EWW_STATE=str(state),
-        EWW_TODO_DB=str(db_file),
+        STEADY_DB=str(db_file),
         EWW_LAUNCH_TIMEOUT="1",
     )
     return {"environ": environ, "state": state, "todo": todo, "eww": eww, "tmp": tmp_path}
@@ -231,7 +231,7 @@ def test_add_via_sh_heredoc_like_eww(env):
 def test_add_empty_title_fails_but_refreshes(env):
     result = run(ACTION, "add", "", env=env)
     assert result.returncode == 1
-    assert "todo: error:" in result.stderr
+    assert "steady: error:" in result.stderr
     assert titles(env) == []
     assert_refreshed(env)
 
@@ -260,7 +260,7 @@ def test_missing_id_returns_1_and_still_refreshes(env, command):
     before = len(eww_calls(env))
     result = run(ACTION, command, "999", env=env)
     assert result.returncode == 1
-    assert "todo: error:" in result.stderr
+    assert "steady: error:" in result.stderr
     assert len(eww_calls(env)) == before + 1
     assert_refreshed(env)
 
@@ -287,9 +287,9 @@ def test_refresh_of_empty_db(env):
 
 def test_refresh_skipped_when_todo_fails(env):
     failing = env["tmp"] / "bin" / "failing-todo"
-    failing.write_text("#!/usr/bin/env bash\necho 'todo: error: boom' >&2\nexit 3\n")
+    failing.write_text("#!/usr/bin/env bash\necho 'steady: error: boom' >&2\nexit 3\n")
     failing.chmod(0o755)
-    env["environ"]["TODO_BIN"] = str(failing)
+    env["environ"]["STEADY_BIN"] = str(failing)
     result = run(ACTION, "toggle", "1", env=env)
     assert result.returncode == 3
     assert "boom" in result.stderr
@@ -389,7 +389,7 @@ def test_remove_task_not_in_active_list_fails_and_refreshes(env):
     before = len(eww_calls(env))
     result = run(ACTION, "remove", tid, env=env)
     assert result.returncode == 1
-    assert "todo: error:" in result.stderr
+    assert "steady: error:" in result.stderr
     assert len(eww_calls(env)) == before + 1
     assert_refreshed(env)
     run(ACTION, "switch", "1", env=env)
@@ -481,7 +481,7 @@ def test_list_new_via_sh_heredoc_like_eww(env):
 def test_list_new_invalid_name_fails_and_refreshes(env, name):
     result = run(ACTION, "list-new", name, env=env)
     assert result.returncode == 1
-    assert "todo: error:" in result.stderr
+    assert "steady: error:" in result.stderr
     assert list_names(env) == ["Inbox"]
     assert active_list(env)["id"] == 1
     assert_refreshed(env)
@@ -550,7 +550,7 @@ def test_list_rename_failure_refreshes(env, args):
     before = len(eww_calls(env))
     result = run(ACTION, "list-rename", *args, env=env)
     assert result.returncode == 1
-    assert "todo: error:" in result.stderr
+    assert "steady: error:" in result.stderr
     assert list_names(env) == ["Inbox", "Work"]
     assert len(eww_calls(env)) == before + 1
     assert_refreshed(env)
@@ -586,7 +586,7 @@ def test_list_delete_failure_refreshes(env, list_id):
     before = len(eww_calls(env))
     result = run(ACTION, "list-delete", list_id, env=env)
     assert result.returncode == 1
-    assert "todo: error:" in result.stderr
+    assert "steady: error:" in result.stderr
     assert list_names(env) == ["Inbox"]
     assert len(eww_calls(env)) == before + 1
     assert_refreshed(env)
@@ -601,7 +601,7 @@ def test_unknown_id_returns_1_and_still_refreshes(env, args):
     before = len(eww_calls(env))
     result = run(ACTION, *args, env=env)
     assert result.returncode == 1
-    assert "todo: error:" in result.stderr
+    assert "steady: error:" in result.stderr
     assert active_list(env)["id"] == 1
     assert len(eww_calls(env)) == before + 1
     assert_refreshed(env)
@@ -614,11 +614,11 @@ def fake_todo(env, failing):
     script.write_text(
         "#!/usr/bin/env bash\n"
         f'printf "%s\\n" "$*" >> "{record}"\n'
-        f'if [ "$*" = "{failing}" ]; then echo "todo: error: boom" >&2; exit 4; fi\n'
+        f'if [ "$*" = "{failing}" ]; then echo "steady: error: boom" >&2; exit 4; fi\n'
         f'exec "{real}" "$@"\n'
     )
     script.chmod(0o755)
-    env["environ"]["TODO_BIN"] = str(script)
+    env["environ"]["STEADY_BIN"] = str(script)
     return record
 
 
@@ -696,7 +696,7 @@ def test_launch_starts_daemon_and_opens_window(env):
     seen = [c[0] for c in commands(env)]
     assert seen.count("daemon") == 1
     assert seen.index("daemon") > seen.index("ping")
-    assert commands(env)[-1] == ["open", "todo"]
+    assert commands(env)[-1] == ["open", "steady"]
     assert seen.count("open") == 1
 
 
@@ -717,12 +717,12 @@ def test_launch_with_running_daemon_opens_closed_window(env):
     assert result.returncode == 0, result.stderr
     seen = [c[0] for c in commands(env)]
     assert "daemon" not in seen
-    assert commands(env)[-1] == ["open", "todo"]
+    assert commands(env)[-1] == ["open", "steady"]
 
 
 def test_launch_does_not_reopen_other_format(env):
     (env["state"] / "running").touch()
-    (env["state"] / "windows").write_text("bar: bar\ntodo: todo\n")
+    (env["state"] / "windows").write_text("bar: bar\nsteady: steady\n")
     result = run(LAUNCH, env=env)
     assert result.returncode == 0, result.stderr
     assert "open" not in [c[0] for c in commands(env)]
@@ -730,10 +730,10 @@ def test_launch_does_not_reopen_other_format(env):
 
 def test_launch_opens_when_only_similar_window_is_open(env):
     (env["state"] / "running").touch()
-    (env["state"] / "windows").write_text("todo-old: todo-old\n")
+    (env["state"] / "windows").write_text("steady-old: steady-old\n")
     result = run(LAUNCH, env=env)
     assert result.returncode == 0, result.stderr
-    assert commands(env)[-1] == ["open", "todo"]
+    assert commands(env)[-1] == ["open", "steady"]
 
 
 def test_launch_fails_when_daemon_never_answers(env):
@@ -772,11 +772,11 @@ def test_install_autostart_writes_desktop_file(env):
     env["environ"]["XDG_CONFIG_HOME"] = str(config)
     result = run(INSTALL, env=env)
     assert result.returncode == 0, result.stderr
-    target = config / "autostart" / "eww-todo.desktop"
+    target = config / "autostart" / "steady.desktop"
     assert result.stdout == f"{target}\n"
     entries = read_desktop(target)
     assert entries["Type"] == "Application"
-    assert entries["Name"] == "Eww To-Do"
+    assert entries["Name"] == "Steady"
     assert entries["Exec"] == str(LAUNCH)
     assert Path(entries["Exec"]).is_absolute()
     assert not [line for line in target.read_text().splitlines() if line.startswith("#")]
@@ -786,7 +786,7 @@ def test_install_autostart_is_idempotent(env):
     config = env["tmp"] / "xdg"
     env["environ"]["XDG_CONFIG_HOME"] = str(config)
     run(INSTALL, env=env)
-    target = config / "autostart" / "eww-todo.desktop"
+    target = config / "autostart" / "steady.desktop"
     first = target.read_text()
     result = run(INSTALL, env=env, cwd=env["tmp"] / "bin")
     assert result.returncode == 0
@@ -800,7 +800,7 @@ def test_install_autostart_defaults_to_home_config(env):
     env["environ"]["HOME"] = str(home)
     result = run(INSTALL, env=env)
     assert result.returncode == 0, result.stderr
-    target = home / ".config" / "autostart" / "eww-todo.desktop"
+    target = home / ".config" / "autostart" / "steady.desktop"
     assert result.stdout == f"{target}\n"
     assert read_desktop(target)["Exec"] == str(LAUNCH)
 
@@ -813,7 +813,7 @@ def test_install_autostart_quotes_unusual_path(env):
     env["environ"]["XDG_CONFIG_HOME"] = str(config)
     result = run(copy_dir / "install-autostart.sh", env=env)
     assert result.returncode == 0, result.stderr
-    exec_value = read_desktop(config / "autostart" / "eww-todo.desktop")["Exec"]
+    exec_value = read_desktop(config / "autostart" / "steady.desktop")["Exec"]
     unescaped = exec_value.replace("\\\\", "\\")
     assert unescaped.startswith('"') and unescaped.endswith('"')
     inner = unescaped[1:-1]

@@ -9,7 +9,7 @@ TOMORROW = "2026-01-16"
 @pytest.fixture
 def db_file(tmp_path, monkeypatch):
     path = tmp_path / "todo.db"
-    monkeypatch.setenv("EWW_TODO_DB", str(path))
+    monkeypatch.setenv("STEADY_DB", str(path))
     return path
 
 

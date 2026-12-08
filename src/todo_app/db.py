@@ -52,15 +52,31 @@ UPDATE daily_tracking SET ticked_in = (
 
 
 def db_path() -> Path:
-    override = os.environ.get("EWW_TODO_DB")
+    override = os.environ.get("STEADY_DB")
     if override:
         path = Path(override)
-    else:
-        xdg = os.environ.get("XDG_DATA_HOME")
-        base = Path(xdg) if xdg else Path.home() / ".local" / "share"
-        path = base / "eww-todo" / "todo.db"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        return path
+    xdg = os.environ.get("XDG_DATA_HOME")
+    base = Path(xdg) if xdg else Path.home() / ".local" / "share"
+    path = base / "steady" / "steady.db"
     path.parent.mkdir(parents=True, exist_ok=True)
+    _migrate_legacy(base / "eww-todo", path)
     return path
+
+
+def _migrate_legacy(legacy_dir: Path, path: Path) -> None:
+    legacy = legacy_dir / "todo.db"
+    if path.exists() or not legacy.exists():
+        return
+    for suffix in ("-wal", "-shm", ""):
+        source = legacy_dir / f"todo.db{suffix}"
+        if source.exists():
+            source.replace(path.with_name(f"steady.db{suffix}"))
+    try:
+        legacy_dir.rmdir()
+    except OSError:
+        pass
 
 
 def _statements(script: str) -> list[str]:

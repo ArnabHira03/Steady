@@ -4,7 +4,7 @@ set -euo pipefail
 DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 EWW_BIN="${EWW_BIN:-$HOME/.local/bin/eww}"
 TIMEOUT="${EWW_LAUNCH_TIMEOUT:-5}"
-WINDOW="todo"
+WINDOW="steady"
 
 eww() {
     "$EWW_BIN" --config "$DIR" "$@"

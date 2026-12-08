@@ -1,4 +1,4 @@
-(deflisten state :initial "{\"tasks\":[],\"lists\":[],\"stats\":{\"streak\":{\"current\":0,\"best\":0},\"week\":null,\"month\":null}}" "while kill -0 \"$PPID\" 2>/dev/null; do \"$HOME/.local/bin/todo\" watch; sleep 1; done")
+(deflisten state :initial "{\"tasks\":[],\"lists\":[],\"stats\":{\"streak\":{\"current\":0,\"best\":0},\"week\":null,\"month\":null}}" "while kill -0 \"$PPID\" 2>/dev/null; do \"$HOME/.local/bin/steady\" watch; sleep 1; done")
 
 (defvar todo_input "")
 (defvar view "tasks")
@@ -9,16 +9,16 @@
 (defvar list_input "")
 (defvar last_toggled "")
 
-(defwindow todo
+(defwindow steady
   :monitor 0
   :geometry (geometry :x "16px" :y "48px" :width "380px" :anchor "top right")
   :stacking "bottom"
   :exclusive false
   :focusable "ondemand"
   :namespace "dock"
-  (todo-card))
+  (steady-card))
 
-(defwidget todo-card []
+(defwidget steady-card []
   (box :class "card" :orientation "v" :space-evenly false :spacing 12
     (box :class "header" :space-evenly false :spacing 8
       (button :class "list-switch ${view == 'lists' ? 'open' : ''}"
