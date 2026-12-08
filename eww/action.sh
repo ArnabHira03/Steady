@@ -2,7 +2,7 @@
 set -euo pipefail
 
 DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
-TODO_BIN="${TODO_BIN:-$HOME/.local/bin/todo}"
+STEADY_BIN="${STEADY_BIN:-$HOME/.local/bin/steady}"
 EWW_BIN="${EWW_BIN:-$HOME/.local/bin/eww}"
 
 usage() {
@@ -16,7 +16,7 @@ valid_id() {
 
 refresh() {
     local payload rc=0
-    payload="$("$TODO_BIN" state)" || rc=$?
+    payload="$("$STEADY_BIN" state)" || rc=$?
     if [ "$rc" -ne 0 ]; then
         return "$rc"
     fi
@@ -37,22 +37,22 @@ case "$command" in
         else
             title="$(cat)"
         fi
-        "$TODO_BIN" add -- "$title" >/dev/null || status=$?
+        "$STEADY_BIN" add -- "$title" >/dev/null || status=$?
         ;;
     toggle | delete | remove)
         [ "$#" -eq 1 ] || usage
         valid_id "$1"
-        "$TODO_BIN" "$command" "$1" >/dev/null || status=$?
+        "$STEADY_BIN" "$command" "$1" >/dev/null || status=$?
         ;;
     switch)
         [ "$#" -eq 1 ] || usage
         valid_id "$1"
-        "$TODO_BIN" switch --id "$1" >/dev/null || status=$?
+        "$STEADY_BIN" switch --id "$1" >/dev/null || status=$?
         ;;
     list-delete)
         [ "$#" -eq 1 ] || usage
         valid_id "$1"
-        "$TODO_BIN" lists delete --id "$1" >/dev/null || status=$?
+        "$STEADY_BIN" lists delete --id "$1" >/dev/null || status=$?
         ;;
     list-new)
         [ "$#" -le 1 ] || usage
@@ -61,7 +61,7 @@ case "$command" in
         else
             name="$(cat)"
         fi
-        "$TODO_BIN" lists new -- "$name" >/dev/null || status=$?
+        "$STEADY_BIN" lists new -- "$name" >/dev/null || status=$?
         ;;
     list-rename)
         [ "$#" -ge 1 ] && [ "$#" -le 2 ] || usage
@@ -71,7 +71,7 @@ case "$command" in
         else
             name="$(cat)"
         fi
-        "$TODO_BIN" lists rename --id "$1" -- "$name" >/dev/null || status=$?
+        "$STEADY_BIN" lists rename --id "$1" -- "$name" >/dev/null || status=$?
         ;;
     refresh)
         [ "$#" -eq 0 ] || usage

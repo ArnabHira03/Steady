@@ -12,7 +12,7 @@ from todo_app import cli
 
 @pytest.fixture
 def todo(db_file):
-    env = {**os.environ, "EWW_TODO_DB": str(db_file)}
+    env = {**os.environ, "STEADY_DB": str(db_file)}
 
     def run(*args):
         return subprocess.run(
@@ -96,14 +96,14 @@ def test_not_found(todo, args):
     result = todo(*args)
     assert result.returncode == 1
     assert result.stdout == ""
-    assert result.stderr == "todo: error: task 7 not found\n"
+    assert result.stderr == "steady: error: task 7 not found\n"
 
 
 def test_duplicate_title(todo):
     todo("add", "Buy milk")
     result = todo("add", "buy MILK")
     assert result.returncode == 1
-    assert result.stderr == 'todo: error: a task titled "buy MILK" is already in this list\n'
+    assert result.stderr == 'steady: error: a task titled "buy MILK" is already in this list\n'
 
 
 def test_edit_lock(todo):
@@ -111,19 +111,19 @@ def test_edit_lock(todo):
     todo("toggle", "1")
     result = todo("update", "1", "Buy oat milk")
     assert result.returncode == 1
-    assert result.stderr == "todo: error: task 1 is done; untick it before editing\n"
+    assert result.stderr == "steady: error: task 1 is done; untick it before editing\n"
 
 
 def test_empty_title(todo):
     result = todo("add", "   ")
     assert result.returncode == 1
-    assert result.stderr == "todo: error: title cannot be empty\n"
+    assert result.stderr == "steady: error: title cannot be empty\n"
 
 
 def test_too_long_title(todo):
     result = todo("add", "x" * 201)
     assert result.returncode == 1
-    assert result.stderr == "todo: error: title is longer than 200 characters\n"
+    assert result.stderr == "steady: error: title is longer than 200 characters\n"
 
 
 def test_max_length_title_ok(todo):
@@ -152,7 +152,7 @@ def test_usage_errors(todo, args):
     result = todo(*args)
     assert result.returncode == 2
     assert result.stdout == ""
-    assert result.stderr.startswith("usage: todo")
+    assert result.stderr.startswith("usage: steady")
 
 
 def test_main_in_process_returns_int(db_file, capsys):
@@ -161,7 +161,7 @@ def test_main_in_process_returns_int(db_file, capsys):
     assert cli.main(["toggle", "99"]) == 1
     captured = capsys.readouterr()
     assert captured.out == 'Added 1: Buy milk\n[{"id":1,"title":"Buy milk","done":false,"shared":false}]\n'
-    assert captured.err == "todo: error: task 99 not found\n"
+    assert captured.err == "steady: error: task 99 not found\n"
 
 
 def test_main_usage_error_raises_system_exit(db_file):
@@ -266,7 +266,7 @@ def test_lists_delete_inbox_refused(todo):
     assert outcome(result) == (
         1,
         "",
-        'todo: error: list "Home" is the inbox and cannot be deleted\n',
+        'steady: error: list "Home" is the inbox and cannot be deleted\n',
     )
 
 
@@ -299,7 +299,7 @@ def test_add_links_existing_title(todo):
     assert outcome(result) == (
         1,
         "",
-        'todo: error: a task titled "buy milk" is already in this list\n',
+        'steady: error: a task titled "buy milk" is already in this list\n',
     )
 
 
@@ -331,11 +331,11 @@ def test_remove_not_in_active_list(todo):
     todo("add", "Ship it")
     todo("switch", "Inbox")
     result = todo("remove", "1")
-    assert outcome(result) == (1, "", 'todo: error: task 1 is not in list "Inbox"\n')
+    assert outcome(result) == (1, "", 'steady: error: task 1 is not in list "Inbox"\n')
 
 
 def test_remove_unknown(todo):
-    assert outcome(todo("remove", "9")) == (1, "", "todo: error: task 9 not found\n")
+    assert outcome(todo("remove", "9")) == (1, "", "steady: error: task 9 not found\n")
 
 
 @pytest.mark.parametrize(
@@ -352,7 +352,7 @@ def test_remove_unknown(todo):
     ],
 )
 def test_list_errors(todo, args, message):
-    assert outcome(todo(*args)) == (1, "", f"todo: error: {message}\n")
+    assert outcome(todo(*args)) == (1, "", f"steady: error: {message}\n")
     assert todo("lists").stdout == "* 1  Inbox\n"
 
 
@@ -389,7 +389,7 @@ def test_lists_usage_errors(todo, args):
     result = todo(*args)
     assert result.returncode == 2
     assert result.stdout == ""
-    assert result.stderr.startswith("usage: todo")
+    assert result.stderr.startswith("usage: steady")
 
 
 def test_d6_switch_cleans_untouched_list(todo, db_file):
@@ -440,7 +440,7 @@ def test_id_flag_rejects_non_numeric_reference(todo):
     todo("lists", "new", "Work")
     result = todo("switch", "--id", "Work")
     assert result.returncode == 1
-    assert result.stderr == 'todo: error: list "Work" not found\n'
+    assert result.stderr == 'steady: error: list "Work" not found\n'
 
 
 def test_d16_tick_in_other_list_does_not_track_opened_list(todo, db_file):
@@ -576,7 +576,7 @@ def test_stats_usage_errors(todo, args):
     result = todo(*args)
     assert result.returncode == 2
     assert result.stdout == ""
-    assert result.stderr.startswith("usage: todo")
+    assert result.stderr.startswith("usage: steady")
 
 
 def test_list_and_lists_json_unchanged_by_stats(todo):

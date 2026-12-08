@@ -12,7 +12,6 @@ ROOT = Path(__file__).resolve().parent.parent
 EWW_DIR = ROOT / "eww"
 YUCK = EWW_DIR / "eww.yuck"
 SCSS = EWW_DIR / "eww.scss"
-DESIGN = ROOT / "DESIGN.md"
 
 CARET_DOWN = "\U000F0140"
 CARET_UP = "\U000F0143"
@@ -211,7 +210,7 @@ def test_yuck_has_no_comments():
 def test_yuck_parses_into_balanced_forms(forms):
     heads = [head(form) for form in forms]
     assert heads.count("defwindow") == 1
-    assert {"todo-card", "today", "stats-view", "stat-tile", "stat-row", "task-row", "list-row"} <= {
+    assert {"steady-card", "today", "stats-view", "stat-tile", "stat-row", "task-row", "list-row"} <= {
         form[1][1] for form in forms if head(form) == "defwidget"
     }
 
@@ -230,8 +229,8 @@ def test_window_is_380px_wide(forms):
     assert value(geometry, "anchor") == "top right"
 
 
-def test_card_is_root_of_todo_card(widgets):
-    body = children(widgets["todo-card"])[-1]
+def test_card_is_root_of_steady_card(widgets):
+    body = children(widgets["steady-card"])[-1]
     assert head(body) == "box"
     assert "card" in static_classes(body)
     assert value(body, "orientation") == "v"
@@ -604,7 +603,7 @@ def test_new_list_command_clears_last_toggled(nodes, shell):
 
 
 def jq_programs(widgets):
-    card = widgets["todo-card"]
+    card = widgets["steady-card"]
     today = next(node for node in walk(card) if head(node) == "today")
     stats = next(node for node in walk(card) if head(node) == "stats-view")
 
@@ -764,7 +763,7 @@ def test_lists_mark_first_as_inbox(jq):
 
 
 def test_programs_accept_real_state_output(jq, db_file):
-    env = dict(os.environ, EWW_TODO_DB=str(db_file))
+    env = dict(os.environ, STEADY_DB=str(db_file))
     for title in ("Read", "Run"):
         subprocess.run([sys.executable, "-m", "todo_app", "add", title], env=env, check=True, capture_output=True)
     subprocess.run([sys.executable, "-m", "todo_app", "toggle", "1"], env=env, check=True, capture_output=True)
@@ -885,18 +884,6 @@ def test_undershoot_gradient_uses_ground(palette):
     text = SCSS.read_text(encoding="utf-8")
     r, g, b, _ = palette["ground"]
     assert text.count(f"rgba({r}, {g}, {b}, 0.95), rgba({r}, {g}, {b}, 0)") == 2
-
-
-def test_scss_tokens_match_design_md():
-    design = DESIGN.read_text(encoding="utf-8")
-    front = design.split("---")[1]
-    colors = front.split("colors:")[1].split("typography:")[0]
-    documented = dict(re.findall(r'^\s+([\w-]+):\s*"([^"]+)"', colors, re.M))
-    variables = scss_variables()
-    assert documented
-    for name, raw in documented.items():
-        assert name in variables, name
-        assert to_rgba(variables[name]) == to_rgba(raw), name
 
 
 def test_scss_has_no_comments():

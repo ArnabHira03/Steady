@@ -1,8 +1,10 @@
 [project]
-name = "todo-app"
+name = "steady"
 version = "0.1.0"
-description = "Add your description here"
+description = "A quiet daily checklist widget for Wayland desktops, built on Eww with a stdlib Python CLI and SQLite."
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [
     { name = "Arnab Hira", email = "myarnab03@gmail.com" }
 ]
@@ -10,7 +12,7 @@ requires-python = ">=3.11"
 dependencies = []
 
 [project.scripts]
-todo = "todo_app.cli:main"
+steady = "todo_app.cli:main"
 
 [build-system]
 requires = ["uv_build>=0.13.1,<0.14.0"]
@@ -20,3 +22,6 @@ build-backend = "uv_build"
 dev = [
     "pytest>=9.2.0",
 ]
+
+[tool.uv.build-backend]
+module-name = "todo_app"
