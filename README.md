@@ -9,6 +9,7 @@
 </p>
 
 
+
 Most to-do apps are about finishing things once. This one is about the things you do every day: read, stretch, drink water, journal. Every task starts unticked each morning, every tick is kept as history, and the widget shows quietly how consistent you have been.
 
 ## Features
