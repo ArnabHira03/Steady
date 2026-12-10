@@ -115,7 +115,7 @@ streak 11 · best 11
       <h3> Storage</h3>
       <p>Everything lives in <b>one SQLite file</b>. No server, no account, no sync.</p>
       <p><code>~/.local/share/steady/steady.db</code></p>
-      <sub>Follows <code>$XDG_DATA_HOME</code>. Override with <code>STEADY_DB</code>. The schema migrates itself on startup.</sub>
+      <sub>Follows <code>$XDG_DATA_HOME</code>. Override with <code>STEADY_DB</code>.</sub>
     </td>
     <td width="33%" valign="top">
       <h3> History</h3>
