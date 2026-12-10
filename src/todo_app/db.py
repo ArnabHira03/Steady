@@ -61,22 +61,7 @@ def db_path() -> Path:
     base = Path(xdg) if xdg else Path.home() / ".local" / "share"
     path = base / "steady" / "steady.db"
     path.parent.mkdir(parents=True, exist_ok=True)
-    _migrate_legacy(base / "eww-todo", path)
     return path
-
-
-def _migrate_legacy(legacy_dir: Path, path: Path) -> None:
-    legacy = legacy_dir / "todo.db"
-    if path.exists() or not legacy.exists():
-        return
-    for suffix in ("-wal", "-shm", ""):
-        source = legacy_dir / f"todo.db{suffix}"
-        if source.exists():
-            source.replace(path.with_name(f"steady.db{suffix}"))
-    try:
-        legacy_dir.rmdir()
-    except OSError:
-        pass
 
 
 def _statements(script: str) -> list[str]:
