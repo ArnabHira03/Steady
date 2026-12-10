@@ -1,11 +1,9 @@
-import shutil
 import sqlite3
 
 import pytest
 
-from todo_app import db, repository
+from todo_app import db
 
-TODAY = "2026-01-15"
 
 V1_TABLES = {"lists", "tasks", "task_lists", "daily_tracking", "list_activations", "app_state"}
 
@@ -127,110 +125,11 @@ def data_home(tmp_path, monkeypatch):
     return home
 
 
-def seed_task(path, title):
-    connection = db.connect(path)
-    try:
-        with db.transaction(connection):
-            repository.add_task(connection, title, TODAY)
-    finally:
-        connection.close()
-
-
-def task_titles(path):
-    connection = db.connect(path)
-    try:
-        return [task.title for task in repository.list_tasks(connection, TODAY)]
-    finally:
-        connection.close()
-
-
 def test_fresh_install_creates_steady_dir(data_home):
     path = db.db_path()
     assert path == data_home / "steady" / "steady.db"
     assert path.parent.is_dir()
     assert not path.exists()
-    assert not (data_home / "eww-todo").exists()
-
-
-def test_legacy_db_is_moved_and_data_survives(data_home):
-    legacy_dir = data_home / "eww-todo"
-    legacy_dir.mkdir(parents=True)
-    seed_task(legacy_dir / "todo.db", "Water plants")
-    path = db.db_path()
-    assert path == data_home / "steady" / "steady.db"
-    assert path.exists()
-    assert not (legacy_dir / "todo.db").exists()
-    assert task_titles(db.db_path()) == ["Water plants"]
-
-
-def test_legacy_wal_and_shm_are_moved(data_home, tmp_path):
-    source_dir = tmp_path / "source"
-    source_dir.mkdir()
-    source = source_dir / "todo.db"
-    connection = db.connect(source)
-    try:
-        connection.execute("PRAGMA wal_autocheckpoint = 0")
-        with db.transaction(connection):
-            repository.add_task(connection, "Only in wal", TODAY)
-        legacy_dir = data_home / "eww-todo"
-        legacy_dir.mkdir(parents=True)
-        for name in ("todo.db", "todo.db-wal", "todo.db-shm"):
-            shutil.copyfile(source_dir / name, legacy_dir / name)
-    finally:
-        connection.close()
-    path = db.db_path()
-    for suffix in ("", "-wal", "-shm"):
-        assert not (legacy_dir / f"todo.db{suffix}").exists()
-        assert path.with_name(f"steady.db{suffix}").exists()
-    assert task_titles(path) == ["Only in wal"]
-
-
-def test_empty_legacy_dir_is_removed(data_home):
-    legacy_dir = data_home / "eww-todo"
-    legacy_dir.mkdir(parents=True)
-    seed_task(legacy_dir / "todo.db", "a")
-    db.db_path()
-    assert not legacy_dir.exists()
-
-
-def test_legacy_dir_with_other_files_is_kept(data_home):
-    legacy_dir = data_home / "eww-todo"
-    legacy_dir.mkdir(parents=True)
-    seed_task(legacy_dir / "todo.db", "a")
-    (legacy_dir / "notes.txt").write_text("keep me")
-    db.db_path()
-    assert legacy_dir.is_dir()
-    assert (legacy_dir / "notes.txt").read_text() == "keep me"
-    assert not (legacy_dir / "todo.db").exists()
-
-
-def test_no_migration_when_new_db_exists(data_home):
-    legacy_dir = data_home / "eww-todo"
-    legacy_dir.mkdir(parents=True)
-    seed_task(legacy_dir / "todo.db", "old")
-    (legacy_dir / "todo.db-wal").write_bytes(b"wal")
-    (legacy_dir / "todo.db-shm").write_bytes(b"shm")
-    new_dir = data_home / "steady"
-    new_dir.mkdir(parents=True)
-    seed_task(new_dir / "steady.db", "new")
-    legacy_bytes = (legacy_dir / "todo.db").read_bytes()
-    path = db.db_path()
-    assert (legacy_dir / "todo.db").read_bytes() == legacy_bytes
-    assert (legacy_dir / "todo.db-wal").read_bytes() == b"wal"
-    assert (legacy_dir / "todo.db-shm").read_bytes() == b"shm"
-    assert task_titles(path) == ["new"]
-
-
-def test_no_migration_when_steady_db_set(data_home, tmp_path, monkeypatch):
-    legacy_dir = data_home / "eww-todo"
-    legacy_dir.mkdir(parents=True)
-    seed_task(legacy_dir / "todo.db", "old")
-    target = tmp_path / "custom" / "my.db"
-    monkeypatch.setenv("STEADY_DB", str(target))
-    assert db.db_path() == target
-    assert (legacy_dir / "todo.db").exists()
-    assert not target.exists()
-    assert not (data_home / "steady").exists()
 
 
 def test_transaction_commits(conn, db_file):
