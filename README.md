@@ -1,4 +1,4 @@
-<h1 align="center">Steady</h1>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/ArnabHira03/ArnabHira03/river/steady-banner-dark.svg"><img src="https://raw.githubusercontent.com/ArnabHira03/ArnabHira03/river/steady-banner-light.svg" width="100%" alt="Steady"></picture></p>
 
 <p align="center"><b>A quiet daily checklist that lives on your desktop.</b><br>Tick off the things you do every day, and watch the streak grow.</p>
 
