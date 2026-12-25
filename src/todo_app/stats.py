@@ -30,9 +30,7 @@ def _task_key(item: dict) -> tuple:
     return (rate is None, -(rate or 0), item["title"].casefold(), item["id"])
 
 
-def range_stats(
-    conn: sqlite3.Connection, start: str, end: str, today: str
-) -> dict:
+def range_stats(conn: sqlite3.Connection, start: str, end: str, today: str) -> dict:
     first = date.fromisoformat(start)
     last = date.fromisoformat(end)
     totals = conn.execute(

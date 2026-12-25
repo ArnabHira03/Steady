@@ -4,14 +4,25 @@ import pytest
 
 from todo_app import cli, db, repository, stats
 
-KEYS = ["label", "from", "to", "done", "tracked", "rate", "active_days", "days", "tasks"]
+KEYS = [
+    "label",
+    "from",
+    "to",
+    "done",
+    "tracked",
+    "rate",
+    "active_days",
+    "days",
+    "tasks",
+]
 
 
 def add_task(conn, title, *lists):
     task_id = conn.execute("INSERT INTO tasks (title) VALUES (?)", (title,)).lastrowid
     for list_id in lists or (1,):
         conn.execute(
-            "INSERT INTO task_lists (task_id, list_id) VALUES (?, ?)", (task_id, list_id)
+            "INSERT INTO task_lists (task_id, list_id) VALUES (?, ?)",
+            (task_id, list_id),
         )
     return task_id
 
@@ -40,7 +51,9 @@ def test_streak_runs_to_today(conn):
 
 def test_streak_gap_day_breaks_run(conn):
     task = add_task(conn, "Read")
-    tick_days(conn, task, "2026-01-10", "2026-01-11", "2026-01-12", "2026-01-14", "2026-01-15")
+    tick_days(
+        conn, task, "2026-01-10", "2026-01-11", "2026-01-12", "2026-01-14", "2026-01-15"
+    )
     assert stats.streaks(conn, "2026-01-15") == {"current": 2, "best": 3}
 
 
@@ -124,7 +137,9 @@ def test_range_task_keys(conn):
     task = add_task(conn, "Read")
     tick_days(conn, task, "2026-01-15")
     result = stats.range_stats(conn, "2026-01-15", "2026-01-15", "2026-01-15")
-    assert [list(t) for t in result["tasks"]] == [["id", "title", "done", "tracked", "rate"]]
+    assert [list(t) for t in result["tasks"]] == [
+        ["id", "title", "done", "tracked", "rate"]
+    ]
 
 
 def test_range_empty(conn):
@@ -161,7 +176,13 @@ def test_rate_null_serializes(conn):
 
 def test_tasks_order_rate_desc_then_title(conn):
     ids = {}
-    for title, ticks in [("zeta", 2), ("Alpha", 1), ("beta", 1), ("Gamma", 0), ("delta", 2)]:
+    for title, ticks in [
+        ("zeta", 2),
+        ("Alpha", 1),
+        ("beta", 1),
+        ("Gamma", 0),
+        ("delta", 2),
+    ]:
         ids[title] = add_task(conn, title)
         for i, day in enumerate(["2026-01-14", "2026-01-15"]):
             track(conn, ids[title], day, i < ticks)
@@ -284,7 +305,11 @@ def test_month_on_seventh_keeps_month_label(conn):
 
 @pytest.mark.parametrize(
     ("today", "label"),
-    [("2026-01-15", "January 2026"), ("2026-06-30", "June 2026"), ("2027-12-31", "December 2027")],
+    [
+        ("2026-01-15", "January 2026"),
+        ("2026-06-30", "June 2026"),
+        ("2027-12-31", "December 2027"),
+    ],
 )
 def test_month_label_english(today, label):
     assert stats.month_label(today) == label

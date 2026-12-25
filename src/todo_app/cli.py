@@ -130,8 +130,10 @@ def _run_lists(conn, args: argparse.Namespace, today: str) -> list[str]:
         target = repository.resolve_list(conn, args.list, by_id=args.id)
         deleted, count = repository.delete_list(conn, target.id, today)
         return [
-            f"Deleted list {deleted.id}: {deleted.name} "
-            f"({_plural(count, 'task')} deleted)"
+            (
+                f"Deleted list {deleted.id}: {deleted.name} "
+                f"({_plural(count, 'task')} deleted)"
+            )
         ]
     lists = repository.list_lists(conn)
     if args.json:
@@ -154,8 +156,10 @@ def _run_stats(conn, args: argparse.Namespace, today: str) -> list[str]:
         return [to_json({**result, "streak": streak})]
     lines = [
         f"{result['label']} ({result['from']} to {result['to']})",
-        f"{_percent(result['rate'])}  {result['done']}/{result['tracked']} done  "
-        f"{result['active_days']}/{result['days']} active days",
+        (
+            f"{_percent(result['rate'])}  {result['done']}/{result['tracked']} done  "
+            f"{result['active_days']}/{result['days']} active days"
+        ),
         f"streak {streak['current']} · best {streak['best']}",
     ]
     if not result["tasks"]:

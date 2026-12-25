@@ -82,7 +82,13 @@ def env(db_file, tmp_path):
         STEADY_DB=str(db_file),
         EWW_LAUNCH_TIMEOUT="1",
     )
-    return {"environ": environ, "state": state, "todo": todo, "eww": eww, "tmp": tmp_path}
+    return {
+        "environ": environ,
+        "state": state,
+        "todo": todo,
+        "eww": eww,
+        "tmp": tmp_path,
+    }
 
 
 def run(script, *args, env, stdin=None, cwd=None):
@@ -90,6 +96,7 @@ def run(script, *args, env, stdin=None, cwd=None):
         [str(script), *args],
         input=stdin,
         capture_output=True,
+        check=False,
         text=True,
         encoding="utf-8",
         env=env["environ"],
@@ -161,7 +168,9 @@ def assert_refreshed(env, eww_dir=EWW_DIR):
     calls = [c for c in eww_calls(env) if "update" in c]
     assert calls, "no eww update call"
     payload = state_json(env)
-    assert payload.startswith(f'{{"tasks":{list_json(env)},"lists":{lists_json(env)},"stats":')
+    assert payload.startswith(
+        f'{{"tasks":{list_json(env)},"lists":{lists_json(env)},"stats":'
+    )
     assert list(json.loads(payload)) == ["tasks", "lists", "stats"]
     assert calls[-1] == ["--config", str(eww_dir), "update", f"state={payload}"]
 
@@ -169,7 +178,7 @@ def assert_refreshed(env, eww_dir=EWW_DIR):
 def refreshed_state(env):
     call = [c for c in eww_calls(env) if "update" in c][-1]
     assert len(call) == 4 and call[3].startswith("state=")
-    return json.loads(call[3][len("state="):])
+    return json.loads(call[3][len("state=") :])
 
 
 @pytest.mark.parametrize("script", SCRIPTS, ids=lambda p: p.name)
@@ -211,11 +220,12 @@ def test_add_stdin_strips_only_trailing_newlines(env):
 
 
 def test_add_via_sh_heredoc_like_eww(env):
-    raw = "Don't `touch pwned` $(touch pwned2) \"q\""
+    raw = 'Don\'t `touch pwned` $(touch pwned2) "q"'
     command = f"{ACTION} add <<'EWW_TODO_EOF'\n{raw}\nEWW_TODO_EOF"
     result = subprocess.run(
         ["/bin/sh", "-c", command],
         capture_output=True,
+        check=False,
         text=True,
         env=env["environ"],
         cwd=env["tmp"],
@@ -355,7 +365,9 @@ def make_list(env, name):
 
 
 def task_id(env, title):
-    return next(task["id"] for task in json.loads(list_json(env)) if task["title"] == title)
+    return next(
+        task["id"] for task in json.loads(list_json(env)) if task["title"] == title
+    )
 
 
 def test_remove_unlinks_shared_task(env):
@@ -461,6 +473,7 @@ def test_list_new_via_sh_heredoc_like_eww(env):
     result = subprocess.run(
         ["/bin/sh", "-c", command],
         capture_output=True,
+        check=False,
         text=True,
         env=env["environ"],
         cwd=env["tmp"],
@@ -779,7 +792,9 @@ def test_install_autostart_writes_desktop_file(env):
     assert entries["Name"] == "Steady"
     assert entries["Exec"] == str(LAUNCH)
     assert Path(entries["Exec"]).is_absolute()
-    assert not [line for line in target.read_text().splitlines() if line.startswith("#")]
+    assert not [
+        line for line in target.read_text().splitlines() if line.startswith("#")
+    ]
 
 
 def test_install_autostart_is_idempotent(env):
@@ -817,7 +832,12 @@ def test_install_autostart_quotes_unusual_path(env):
     unescaped = exec_value.replace("\\\\", "\\")
     assert unescaped.startswith('"') and unescaped.endswith('"')
     inner = unescaped[1:-1]
-    literal = inner.replace('\\"', '"').replace("\\$", "$").replace("\\`", "`").replace("\\\\", "\\")
+    literal = (
+        inner.replace('\\"', '"')
+        .replace("\\$", "$")
+        .replace("\\`", "`")
+        .replace("\\\\", "\\")
+    )
     assert literal == str(copy_dir / "launch.sh")
 
 

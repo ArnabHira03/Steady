@@ -3,8 +3,8 @@ import shutil
 import subprocess
 
 import pytest
+from test_eww_design import YUCK, head, jq_programs, parse
 
-from test_eww_design import YUCK, jq_programs, parse, head
 from todo_app import cli, repository
 
 D1 = "2026-12-02"
@@ -90,7 +90,9 @@ def test_reproduces_live_84_percent(conn, ring):
     open_day(conn, D5)
     mid = add(conn, D6, "ewrhtyjuk")
     tick(conn, D6, *early, *mid)
-    late = add(conn, TODAY, "fsgfhkjl;", "aegsrthyjuk", "erdhtjyukk", "sgfdhjkl", "asdfghj")
+    late = add(
+        conn, TODAY, "fsgfhkjl;", "aegsrthyjuk", "erdhtjyukk", "sgfdhjkl", "asdfghj"
+    )
     tick(conn, TODAY, *early, *mid, *late)
     result = week(conn, TODAY)
     assert (result["done"], result["tracked"], result["rate"]) == (11, 13, 84)

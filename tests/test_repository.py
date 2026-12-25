@@ -6,15 +6,15 @@ from todo_app.repository import (
     DuplicateListNameError,
     DuplicateTitleError,
     InvalidListNameError,
+    InvalidTitleError,
     List,
     ListNotFoundError,
-    ProtectedListError,
-    TaskNotInListError,
-    InvalidTitleError,
     NotTrackedTodayError,
+    ProtectedListError,
     Task,
     TaskLockedError,
     TaskNotFoundError,
+    TaskNotInListError,
 )
 
 
@@ -269,10 +269,9 @@ def test_task_in_two_activated_lists_counted_once(active, today):
 
 def test_errors_roll_back_inside_transaction(active, today):
     repository.add_task(active, "Buy milk", today)
-    with pytest.raises(AlreadyInListError):
-        with db.transaction(active):
-            repository.add_task(active, "Call mom", today)
-            repository.add_task(active, "buy milk", today)
+    with pytest.raises(AlreadyInListError), db.transaction(active):
+        repository.add_task(active, "Call mom", today)
+        repository.add_task(active, "buy milk", today)
     assert [t.title for t in repository.list_tasks(active, today)] == ["Buy milk"]
 
 
@@ -552,12 +551,17 @@ def test_delete_list_deletes_only_its_own_tasks(active, today, tomorrow):
     deleted, removed = repository.delete_list(active, 2, tomorrow)
     assert deleted == List(id=2, name="Workday", active=False)
     assert removed == 2
-    assert [row[0] for row in active.execute("SELECT title FROM tasks")] == ["Read mail"]
+    assert [row[0] for row in active.execute("SELECT title FROM tasks")] == [
+        "Read mail"
+    ]
     assert links(active) == {(shared.id, 1)}
     assert all(row[0] == 1 for row in activations(active))
-    assert active.execute(
-        "SELECT COUNT(*) FROM daily_tracking WHERE task_id != ?", (shared.id,)
-    ).fetchone()[0] == 0
+    assert (
+        active.execute(
+            "SELECT COUNT(*) FROM daily_tracking WHERE task_id != ?", (shared.id,)
+        ).fetchone()[0]
+        == 0
+    )
     assert repository.list_tasks(active, tomorrow) == [
         Task(id=shared.id, title="Read mail", done=False, shared=False)
     ]
@@ -893,7 +897,7 @@ def test_d16_removed_task_no_longer_touches_list(active, today):
     task = shared_task(active, today)
     repository.switch_list(active, 1, today)
     repository.toggle_task(active, task.id, today)
-    removed, deleted = repository.remove_task(active, task.id, today)
+    _removed, deleted = repository.remove_task(active, task.id, today)
     assert deleted is False
     repository.switch_list(active, 2, today)
     assert activation_set(active) == {(2, today)}

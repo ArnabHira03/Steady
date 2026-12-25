@@ -13,12 +13,12 @@ EWW_DIR = ROOT / "eww"
 YUCK = EWW_DIR / "eww.yuck"
 SCSS = EWW_DIR / "eww.scss"
 
-CARET_DOWN = "\U000F0140"
-CARET_UP = "\U000F0143"
-CHART_BAR = "\U000F0128"
-PLUS = "\U000F0415"
-CLOSE = "\U000F0156"
-PENCIL = "\U000F03EB"
+CARET_DOWN = "\U000f0140"
+CARET_UP = "\U000f0143"
+CHART_BAR = "\U000f0128"
+PLUS = "\U000f0415"
+CLOSE = "\U000f0156"
+PENCIL = "\U000f03eb"
 
 
 def tokenize(text):
@@ -82,7 +82,11 @@ def tokenize(text):
 
 
 def parse(text):
-    tokens = [tok for tok in tokenize(text) if not (isinstance(tok, tuple) and tok[0] == "comment")]
+    tokens = [
+        tok
+        for tok in tokenize(text)
+        if not (isinstance(tok, tuple) and tok[0] == "comment")
+    ]
     pos = 0
 
     def read():
@@ -104,7 +108,11 @@ def parse(text):
 
 
 def head(node):
-    return node[0][1] if isinstance(node, list) and node and isinstance(node[0], tuple) else None
+    return (
+        node[0][1]
+        if isinstance(node, list) and node and isinstance(node[0], tuple)
+        else None
+    )
 
 
 def attrs(node):
@@ -112,7 +120,12 @@ def attrs(node):
     i = 1
     while i < len(node):
         item = node[i]
-        if isinstance(item, tuple) and item[0] == "sym" and item[1].startswith(":") and i + 1 < len(node):
+        if (
+            isinstance(item, tuple)
+            and item[0] == "sym"
+            and item[1].startswith(":")
+            and i + 1 < len(node)
+        ):
             out[item[1][1:]] = node[i + 1]
             i += 2
         else:
@@ -147,7 +160,9 @@ def value(node, key):
 
 def class_names(class_value):
     names = set()
-    for literal_a, literal_b in re.findall(r"\?\s*'([^']*)'\s*:\s*'([^']*)'", class_value):
+    for literal_a, literal_b in re.findall(
+        r"\?\s*'([^']*)'\s*:\s*'([^']*)'", class_value
+    ):
         names.update(literal_a.split())
         names.update(literal_b.split())
     static = re.sub(r"\$\{[^}]*\}", " ", class_value)
@@ -176,7 +191,11 @@ def widgets(forms):
 
 
 def find(nodes, cls, kind=None):
-    found = [node for node in nodes if cls in static_classes(node) and (kind is None or head(node) == kind)]
+    found = [
+        node
+        for node in nodes
+        if cls in static_classes(node) and (kind is None or head(node) == kind)
+    ]
     assert found, f"no widget with class {cls!r}"
     return found
 
@@ -203,22 +222,38 @@ def commands(nodes):
 
 def test_yuck_has_no_comments():
     tokens = tokenize(YUCK.read_text(encoding="utf-8"))
-    assert [tok for tok in tokens if isinstance(tok, tuple) and tok[0] == "comment"] == []
-    assert tokenize('(box) ; note') [-1] == ("comment", "; note")
+    assert [
+        tok for tok in tokens if isinstance(tok, tuple) and tok[0] == "comment"
+    ] == []
+    assert tokenize("(box) ; note")[-1] == ("comment", "; note")
 
 
 def test_yuck_parses_into_balanced_forms(forms):
     heads = [head(form) for form in forms]
     assert heads.count("defwindow") == 1
-    assert {"steady-card", "today", "stats-view", "stat-tile", "stat-row", "task-row", "list-row"} <= {
-        form[1][1] for form in forms if head(form) == "defwidget"
-    }
+    assert {
+        "steady-card",
+        "today",
+        "stats-view",
+        "stat-tile",
+        "stat-row",
+        "task-row",
+        "list-row",
+    } <= {form[1][1] for form in forms if head(form) == "defwidget"}
 
 
 def test_last_toggled_defvar_starts_empty(forms):
     defvars = {form[1][1]: form[2] for form in forms if head(form) == "defvar"}
     assert defvars["last_toggled"] == ("str", "")
-    for name in ("todo_input", "view", "stats_range", "pending_delete", "renaming", "rename_input", "list_input"):
+    for name in (
+        "todo_input",
+        "view",
+        "stats_range",
+        "pending_delete",
+        "renaming",
+        "rename_input",
+        "list_input",
+    ):
         assert name in defvars
 
 
@@ -240,7 +275,14 @@ def test_header_holds_list_switch_date_and_stats_toggle(nodes):
     header = one(nodes, "header", "box")
     inside = descendants(header)
     classes = set().union(*(static_classes(node) for node in inside))
-    assert {"list-switch", "heading", "caret", "date", "stats-toggle", "stats-text"} <= classes
+    assert {
+        "list-switch",
+        "heading",
+        "caret",
+        "date",
+        "stats-toggle",
+        "stats-text",
+    } <= classes
     switch = one(nodes, "list-switch", "button")
     assert "${view == 'lists' ? 'open' : ''}" in value(switch, "class")
     toggle = one(nodes, "stats-toggle", "button")
@@ -332,7 +374,11 @@ def test_next_column_has_title_and_meta_without_caption(nodes):
 
 def test_tasks_view_has_no_empty_box(nodes):
     tasks = one(nodes, "tasks-view", "box")
-    assert not [node for node in descendants(tasks) if static_classes(node) & {"empty", "empty-label"}]
+    assert not [
+        node
+        for node in descendants(tasks)
+        if static_classes(node) & {"empty", "empty-label"}
+    ]
     assert '"No tasks."' in YUCK.read_text(encoding="utf-8")
 
 
@@ -355,7 +401,10 @@ def test_add_fields_wrap_plus_icon_and_input(nodes):
 def test_more_hint_appears_past_13_tasks(nodes):
     hint = one(nodes, "more-hint", "label")
     assert value(hint, "visible") == "arraylength(state.tasks) > 13"
-    assert value(hint, "text") == "${arraylength(state.tasks)} tasks · scroll for ${arraylength(state.tasks) - 13} more"
+    assert (
+        value(hint, "text")
+        == "${arraylength(state.tasks)} tasks · scroll for ${arraylength(state.tasks) - 13} more"
+    )
 
 
 def test_scroll_heights_keep_36px_row_formulas(nodes):
@@ -399,20 +448,42 @@ def test_task_row_children(widgets):
     assert static_classes(delete) == {"delete"}
 
 
-@pytest.mark.parametrize("widget,prefix", [("task-row", "task:"), ("list-row", "list:")])
+@pytest.mark.parametrize(
+    "widget,prefix", [("task-row", "task:"), ("list-row", "list:")]
+)
 def test_delete_shows_close_glyph_or_confirm_text(widgets, widget, prefix):
-    deletes = [node for node in walk(widgets[widget]) if head(node) == "button" and "delete" in static_classes(node)]
+    deletes = [
+        node
+        for node in walk(widgets[widget])
+        if head(node) == "button" and "delete" in static_classes(node)
+    ]
     assert len(deletes) == 1
     label = children(deletes[0])[0]
     key = "task.id" if prefix == "task:" else "item.id"
-    assert value(label, "class") == f"${{pending_delete == '{prefix}' + {key} ? '' : 'icon'}}"
-    assert value(label, "text") == f'pending_delete == "{prefix}" + {key} ? "Delete?" : "{CLOSE}"'
+    assert (
+        value(label, "class")
+        == f"${{pending_delete == '{prefix}' + {key} ? '' : 'icon'}}"
+    )
+    assert (
+        value(label, "text")
+        == f'pending_delete == "{prefix}" + {key} ? "Delete?" : "{CLOSE}"'
+    )
 
 
 def test_list_row_modifiers_and_pencil(widgets):
     row = children(widgets["list-row"])[-1]
-    assert class_names(value(row, "class")) == {"row", "list-row", "inbox", "active", "pending"}
-    edits = [node for node in walk(row) if head(node) == "button" and "edit" in static_classes(node)]
+    assert class_names(value(row, "class")) == {
+        "row",
+        "list-row",
+        "inbox",
+        "active",
+        "pending",
+    }
+    edits = [
+        node
+        for node in walk(row)
+        if head(node) == "button" and "edit" in static_classes(node)
+    ]
     assert len(edits) == 1
     icon = children(edits[0])[0]
     assert static_classes(icon) == {"icon"} and value(icon, "text") == PENCIL
@@ -422,34 +493,67 @@ def test_list_row_modifiers_and_pencil(widgets):
 def test_stats_view_structure(widgets):
     view = widgets["stats-view"]
     classes = set().union(*(static_classes(node) for node in walk(view) if head(node)))
-    assert {"stats-view", "range-switch", "range", "range-label", "empty", "empty-label", "tiles"} <= classes
-    ranges = [node for node in walk(view) if head(node) == "button" and "range" in static_classes(node)]
+    assert {
+        "stats-view",
+        "range-switch",
+        "range",
+        "range-label",
+        "empty",
+        "empty-label",
+        "tiles",
+    } <= classes
+    ranges = [
+        node
+        for node in walk(view)
+        if head(node) == "button" and "range" in static_classes(node)
+    ]
     assert [children(node)[0][1] for node in ranges] == ["7 days", "Month"]
     for node, name in zip(ranges, ("week", "month")):
         assert f"${{stats_range == '{name}' ? 'active' : ''}}" in value(node, "class")
     tiles = [node for node in walk(view) if head(node) == "stat-tile"]
-    assert [value(node, "caption") for node in tiles] == ["completion", "done / tracked", "active days", "streak"]
+    assert [value(node, "caption") for node in tiles] == [
+        "completion",
+        "done / tracked",
+        "active days",
+        "streak",
+    ]
 
 
 def test_stat_tile_and_stat_row(widgets):
     tile = children(widgets["stat-tile"])[-1]
     assert static_classes(tile) == {"tile"}
-    assert [static_classes(kid) for kid in children(tile)] == [{"tile-value"}, {"tile-caption"}]
+    assert [static_classes(kid) for kid in children(tile)] == [
+        {"tile-value"},
+        {"tile-caption"},
+    ]
     row = children(widgets["stat-row"])[-1]
     assert static_classes(row) == {"row", "stat-row"}
-    assert [static_classes(kid) for kid in children(row)] == [{"title"}, {"stat-ratio"}, {"stat-rate"}]
+    assert [static_classes(kid) for kid in children(row)] == [
+        {"title"},
+        {"stat-ratio"},
+        {"stat-rate"},
+    ]
 
 
 def test_icon_labels_use_icon_class(nodes):
     glyph = re.compile(r"[\U000F0000-\U000FFFFF]")
     for node in nodes:
         if head(node) == "label" and glyph.search(value(node, "text") or ""):
-            assert "icon" in class_names(value(node, "class") or ""), value(node, "text")
+            assert "icon" in class_names(value(node, "class") or ""), value(
+                node, "text"
+            )
 
 
 def test_copy_is_unchanged():
     text = YUCK.read_text(encoding="utf-8")
-    for copy in ('"Delete?"', '"No tasks."', '"No data yet."', '"New list"', '"7 days"', '"Month"'):
+    for copy in (
+        '"Delete?"',
+        '"No tasks."',
+        '"No data yet."',
+        '"New list"',
+        '"7 days"',
+        '"Month"',
+    ):
         assert copy in text
 
 
@@ -525,10 +629,14 @@ def shell(tmp_path):
             cmd = cmd.replace(key, replacement)
         cmd = cmd.replace("${EWW_CONFIG_DIR}", str(config))
         assert "${" not in cmd, cmd
-        subprocess.run(["sh", "-c", cmd], env=environ, check=True, stdin=subprocess.DEVNULL)
+        subprocess.run(
+            ["sh", "-c", cmd], env=environ, check=True, stdin=subprocess.DEVNULL
+        )
         if not log.exists():
             return []
-        lines = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+        lines = [
+            json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()
+        ]
         log.unlink()
         return lines
 
@@ -545,24 +653,43 @@ def test_toggle_command_runs_and_sets_last_toggled(nodes, shell):
     cmd = value(one(nodes, "toggle", "button"), "onclick")
     calls = shell(cmd, {"${task.id}": "7"})
     assert calls[0][:3] == ["action", "toggle", "7"]
-    assert eww_update(calls[1], shell.config) == {"pending_delete": "", "last_toggled": "7"}
+    assert eww_update(calls[1], shell.config) == {
+        "pending_delete": "",
+        "last_toggled": "7",
+    }
 
 
 def test_task_delete_first_click_asks_then_confirm_clears_last_toggled(widgets, shell):
-    delete = next(node for node in walk(widgets["task-row"]) if head(node) == "button" and "delete" in static_classes(node))
+    delete = next(
+        node
+        for node in walk(widgets["task-row"])
+        if head(node) == "button" and "delete" in static_classes(node)
+    )
     cmd = value(delete, "onclick")
-    first = shell(cmd, {"${task.shared}": "false", "${pending_delete}": "", "${task.id}": "7"})
+    first = shell(
+        cmd, {"${task.shared}": "false", "${pending_delete}": "", "${task.id}": "7"}
+    )
     assert len(first) == 1
     assert eww_update(first[0], shell.config) == {"pending_delete": "task:7"}
-    second = shell(cmd, {"${task.shared}": "false", "${pending_delete}": "task:7", "${task.id}": "7"})
+    second = shell(
+        cmd,
+        {"${task.shared}": "false", "${pending_delete}": "task:7", "${task.id}": "7"},
+    )
     assert second[0][:3] == ["action", "remove", "7"]
-    assert eww_update(second[1], shell.config) == {"pending_delete": "", "last_toggled": ""}
-    shared = shell(cmd, {"${task.shared}": "true", "${pending_delete}": "", "${task.id}": "7"})
+    assert eww_update(second[1], shell.config) == {
+        "pending_delete": "",
+        "last_toggled": "",
+    }
+    shared = shell(
+        cmd, {"${task.shared}": "true", "${pending_delete}": "", "${task.id}": "7"}
+    )
     assert shared[0][:3] == ["action", "remove", "7"]
 
 
 @pytest.mark.parametrize("view,target", [("tasks", "lists"), ("lists", "tasks")])
-def test_list_switch_command_flips_view_and_clears_last_toggled(nodes, shell, view, target):
+def test_list_switch_command_flips_view_and_clears_last_toggled(
+    nodes, shell, view, target
+):
     cmd = value(one(nodes, "list-switch", "button"), "onclick")
     calls = shell(cmd, {"${view == 'lists' ? 'tasks' : 'lists'}": target})
     assert eww_update(calls[0], shell.config) == {
@@ -591,7 +718,11 @@ def test_add_command_passes_title_and_clears_state(nodes, shell):
     cmd = value(add, "onaccept").replace("{}", "Buy $milk `now`")
     calls = shell(cmd, {})
     assert calls[0] == ["action", "add", "Buy $milk `now`\n"]
-    assert eww_update(calls[1], shell.config) == {"todo_input": "", "pending_delete": "", "last_toggled": ""}
+    assert eww_update(calls[1], shell.config) == {
+        "todo_input": "",
+        "pending_delete": "",
+        "last_toggled": "",
+    }
 
 
 def test_new_list_command_clears_last_toggled(nodes, shell):
@@ -608,7 +739,7 @@ def jq_programs(widgets):
     stats = next(node for node in walk(card) if head(node) == "stats-view")
 
     def program(expr):
-        match = re.fullmatch(r"jq\((.+?), '(.*?)'(?:, '(r)')?\)", expr, re.S)
+        match = re.fullmatch(r"jq\((.+?), '(.*?)'(?:, '(r)')?\)", expr, re.DOTALL)
         assert match, expr
         return match.group(1), match.group(2), match.group(3) == "r"
 
@@ -619,11 +750,19 @@ def jq_programs(widgets):
         "streak": program(value(stats, "streak")),
     }
     r_expr = value(stats, "r")
-    match = re.fullmatch(r"jq\(stats_range == \"month\" \? state\.stats\.month : state\.stats\.week, '(.*)'\)", r_expr, re.S)
+    match = re.fullmatch(
+        r"jq\(stats_range == \"month\" \? state\.stats\.month : state\.stats\.week, '(.*)'\)",
+        r_expr,
+        re.DOTALL,
+    )
     assert match
     out["range"] = ("range", match.group(1), False)
     for node in walk(card):
-        if head(node) == "for" and isinstance(node[3], tuple) and node[3][1].startswith("jq(state.lists"):
+        if (
+            head(node) == "for"
+            and isinstance(node[3], tuple)
+            and node[3][1].startswith("jq(state.lists")
+        ):
             out["lists"] = program(node[3][1])
     return out
 
@@ -665,7 +804,9 @@ def test_today_with_no_tasks(jq):
 
 
 def test_today_with_mixed_tasks_points_at_first_open(jq):
-    result = jq("today", [task(1, "Read", True), task(2, "Run", False), task(3, "Cook", False)])
+    result = jq(
+        "today", [task(1, "Read", True), task(2, "Run", False), task(3, "Cook", False)]
+    )
     assert result["ratio"] == "1/3"
     assert result["total"] == 3
     assert result["value"] == pytest.approx(100 / 3)
@@ -703,8 +844,14 @@ def test_week_ring_value(jq, stats, expected):
     "stats,expected",
     [
         ({"streak": {"current": 0, "best": 0}, "week": None}, "Week — · streak 0 days"),
-        ({"streak": {"current": 3, "best": 5}, "week": {"rate": None}}, "Week — · streak 3 days"),
-        ({"streak": {"current": 3, "best": 5}, "week": {"rate": 80}}, "Week 80% · streak 3 days"),
+        (
+            {"streak": {"current": 3, "best": 5}, "week": {"rate": None}},
+            "Week — · streak 3 days",
+        ),
+        (
+            {"streak": {"current": 3, "best": 5}, "week": {"rate": 80}},
+            "Week 80% · streak 3 days",
+        ),
         ({"week": {"rate": 0}}, "Week 0% · streak 0 days"),
     ],
 )
@@ -765,10 +912,26 @@ def test_lists_mark_first_as_inbox(jq):
 def test_programs_accept_real_state_output(jq, db_file):
     env = dict(os.environ, STEADY_DB=str(db_file))
     for title in ("Read", "Run"):
-        subprocess.run([sys.executable, "-m", "todo_app", "add", title], env=env, check=True, capture_output=True)
-    subprocess.run([sys.executable, "-m", "todo_app", "toggle", "1"], env=env, check=True, capture_output=True)
+        subprocess.run(
+            [sys.executable, "-m", "todo_app", "add", title],
+            env=env,
+            check=True,
+            capture_output=True,
+        )
+    subprocess.run(
+        [sys.executable, "-m", "todo_app", "toggle", "1"],
+        env=env,
+        check=True,
+        capture_output=True,
+    )
     state = json.loads(
-        subprocess.run([sys.executable, "-m", "todo_app", "state"], env=env, check=True, capture_output=True, text=True).stdout
+        subprocess.run(
+            [sys.executable, "-m", "todo_app", "state"],
+            env=env,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout
     )
     today = jq("today", state["tasks"])
     assert today["ratio"] == "1/2"
@@ -784,7 +947,9 @@ def test_programs_accept_real_state_output(jq, db_file):
 
 def scss_variables():
     out = {}
-    for name, raw in re.findall(r"^\$([\w-]+):\s*([^;]+);", SCSS.read_text(encoding="utf-8"), re.M):
+    for name, raw in re.findall(
+        r"^\$([\w-]+):\s*([^;]+);", SCSS.read_text(encoding="utf-8"), re.MULTILINE
+    ):
         out[name] = raw.strip()
     return out
 
@@ -821,7 +986,11 @@ def contrast(a, b):
 @pytest.fixture(scope="module")
 def palette():
     variables = scss_variables()
-    return {name: to_rgba(raw) for name, raw in variables.items() if raw.startswith(("#", "rgba"))}
+    return {
+        name: to_rgba(raw)
+        for name, raw in variables.items()
+        if raw.startswith(("#", "rgba"))
+    }
 
 
 def surface(palette, *layers):
@@ -856,7 +1025,11 @@ TEXT_PAIRS = [
 ]
 
 
-@pytest.mark.parametrize("fg,layers", TEXT_PAIRS, ids=lambda item: "+".join(item) if isinstance(item, tuple) else item)
+@pytest.mark.parametrize(
+    "fg,layers",
+    TEXT_PAIRS,
+    ids=lambda item: "+".join(item) if isinstance(item, tuple) else item,
+)
 def test_text_contrast_meets_aa(palette, fg, layers):
     ratio = contrast(palette[fg], surface(palette, *layers))
     assert ratio >= 4.5, f"{fg} on {'+'.join(('ground',) + layers)} is {ratio:.2f}:1"
@@ -864,7 +1037,13 @@ def test_text_contrast_meets_aa(palette, fg, layers):
 
 @pytest.mark.parametrize(
     "fg,layers",
-    [("brass", ()), ("sage", ()), ("mute", ()), ("brass", ("raise",)), ("sage", ("just-tint",))],
+    [
+        ("brass", ()),
+        ("sage", ()),
+        ("mute", ()),
+        ("brass", ("raise",)),
+        ("sage", ("just-tint",)),
+    ],
 )
 def test_non_text_contrast_meets_3_to_1(palette, fg, layers):
     ratio = contrast(palette[fg], surface(palette, *layers))
@@ -876,8 +1055,12 @@ def test_documented_ratios_match(palette):
     assert contrast(palette["soft"], palette["ground"]) == pytest.approx(6.92, abs=0.02)
     assert contrast(palette["rose"], palette["ground"]) == pytest.approx(5.61, abs=0.02)
     assert contrast(palette["done"], palette["ground"]) == pytest.approx(7.08, abs=0.02)
-    assert contrast(palette["ink"], surface(palette, "just-tint")) == pytest.approx(8.49, abs=0.05)
-    assert contrast(palette["done"], surface(palette, "just-tint")) == pytest.approx(4.86, abs=0.05)
+    assert contrast(palette["ink"], surface(palette, "just-tint")) == pytest.approx(
+        8.49, abs=0.05
+    )
+    assert contrast(palette["done"], surface(palette, "just-tint")) == pytest.approx(
+        4.86, abs=0.05
+    )
 
 
 def test_undershoot_gradient_uses_ground(palette):
@@ -892,25 +1075,90 @@ def test_scss_has_no_comments():
     assert "/*" not in text
 
 
+SCSS_VARIABLE = re.compile(r"^\$([\w-]+):\s*([^;]+);", re.MULTILINE)
+SCSS_MIXIN = re.compile(r"@mixin ([\w-]+)\s*\{")
+SCSS_INCLUDE = re.compile(r"@include ([\w-]+);")
+SCSS_REFERENCE = re.compile(r"\$([\w-]+)")
+
+
+def _closing_brace(text, open_index):
+    depth = 0
+    for index in range(open_index, len(text)):
+        if text[index] == "{":
+            depth += 1
+        elif text[index] == "}":
+            depth -= 1
+            if depth == 0:
+                return index
+    raise ValueError("unbalanced braces")
+
+
+def _scss_block(text):
+    declarations, children = [], []
+    buffer, index = "", 0
+    while index < len(text):
+        char = text[index]
+        if char == "{":
+            end = _closing_brace(text, index)
+            children.append((buffer.strip(), _scss_block(text[index + 1 : end])))
+            buffer = ""
+            index = end + 1
+            continue
+        if char == ";":
+            if buffer.strip():
+                declarations.append(buffer.strip())
+            buffer = ""
+        else:
+            buffer += char
+        index += 1
+    if buffer.strip():
+        declarations.append(buffer.strip())
+    return declarations, children
+
+
+def _scss_selectors(header, parents):
+    selectors = []
+    for part in header.split(","):
+        part = " ".join(part.split())
+        for parent in parents or [""]:
+            if "&" in part:
+                selectors.append(part.replace("&", parent))
+            elif parent:
+                selectors.append(f"{parent} {part}")
+            else:
+                selectors.append(part)
+    return selectors
+
+
+def _scss_emit(children, parents, out):
+    for header, (declarations, nested) in children:
+        selectors = _scss_selectors(header, parents)
+        if declarations:
+            body = "".join(f"  {decl};\n" for decl in declarations)
+            out.append(f"{', '.join(selectors)} {{\n{body}}}\n")
+        _scss_emit(nested, selectors, out)
+
+
+def compile_scss(text):
+    variables = {name: raw.strip() for name, raw in SCSS_VARIABLE.findall(text)}
+    text = SCSS_VARIABLE.sub("", text)
+    mixins = {}
+    while match := SCSS_MIXIN.search(text):
+        brace = match.end() - 1
+        end = _closing_brace(text, brace)
+        mixins[match.group(1)] = text[brace + 1 : end]
+        text = text[: match.start()] + text[end + 1 :]
+    while match := SCSS_INCLUDE.search(text):
+        text = text[: match.start()] + mixins[match.group(1)] + text[match.end() :]
+    text = SCSS_REFERENCE.sub(lambda match: variables[match.group(1)], text)
+    out = []
+    _scss_emit(_scss_block(text)[1], [], out)
+    return "".join(out)
+
+
 @pytest.fixture(scope="module")
-def css(tmp_path_factory):
-    npx = shutil.which("npx")
-    if not npx:
-        pytest.skip("npx not installed")
-    try:
-        result = subprocess.run(
-            [npx, "--no-install", "sass", "--no-source-map", "--style=expanded", str(SCSS)],
-            capture_output=True,
-            text=True,
-            timeout=120,
-        )
-    except subprocess.TimeoutExpired:
-        pytest.skip("sass timed out")
-    if result.returncode != 0 and "could not determine executable" in result.stderr.lower():
-        pytest.skip("sass not installed")
-    assert result.returncode == 0, result.stderr
-    assert not result.stderr.strip(), result.stderr
-    return result.stdout
+def css():
+    return compile_scss(SCSS.read_text(encoding="utf-8"))
 
 
 def css_rules(css):
@@ -954,8 +1202,14 @@ def system_python_with_gtk():
         if not candidate:
             continue
         probe = subprocess.run(
-            [candidate, "-I", "-c", "import gi; gi.require_version('Gtk', '3.0'); from gi.repository import Gtk"],
+            [
+                candidate,
+                "-I",
+                "-c",
+                "import gi; gi.require_version('Gtk', '3.0'); from gi.repository import Gtk",
+            ],
             capture_output=True,
+            check=False,
         )
         if probe.returncode == 0:
             return candidate
@@ -966,8 +1220,18 @@ def test_compiled_css_parses_in_gtk3(css):
     python = system_python_with_gtk()
     if not python:
         pytest.skip("PyGObject with GTK 3 not available")
-    env = {key: val for key, val in os.environ.items() if key not in ("DISPLAY", "WAYLAND_DISPLAY")}
-    result = subprocess.run([python, "-I", "-c", GTK_CHECK], input=css.encode(), capture_output=True, env=env)
+    env = {
+        key: val
+        for key, val in os.environ.items()
+        if key not in ("DISPLAY", "WAYLAND_DISPLAY")
+    }
+    result = subprocess.run(
+        [python, "-I", "-c", GTK_CHECK],
+        input=css.encode(),
+        capture_output=True,
+        env=env,
+        check=False,
+    )
     assert result.returncode == 0, result.stdout.decode() + result.stderr.decode()
 
 
@@ -975,13 +1239,28 @@ def test_gtk_check_catches_unsupported_css():
     python = system_python_with_gtk()
     if not python:
         pytest.skip("PyGObject with GTK 3 not available")
-    result = subprocess.run([python, "-I", "-c", GTK_CHECK], input=b".x { display: flex; }", capture_output=True)
+    result = subprocess.run(
+        [python, "-I", "-c", GTK_CHECK],
+        input=b".x { display: flex; }",
+        capture_output=True,
+        check=False,
+    )
     assert result.returncode == 1
 
 
 def test_css_avoids_properties_gtk3_lacks(css):
-    properties = set(re.findall(r"^\s*([a-z-]+)\s*:", css, re.M))
-    assert not properties & {"display", "flex", "flex-direction", "grid", "grid-template-columns", "transform", "position", "z-index", "gap"}
+    properties = set(re.findall(r"^\s*([a-z-]+)\s*:", css, re.MULTILINE))
+    assert not properties & {
+        "display",
+        "flex",
+        "flex-direction",
+        "grid",
+        "grid-template-columns",
+        "transform",
+        "position",
+        "z-index",
+        "gap",
+    }
     for selector in ("::before", "::after", ":focus-within", ":has("):
         assert selector not in css
 
@@ -1008,11 +1287,45 @@ def test_every_class_in_scss_exists_in_yuck(nodes, css):
 def test_designed_classes_are_styled(rules):
     selectors = " ".join(rules)
     for cls in (
-        "card", "header", "list-switch", "heading", "caret", "date", "stats-toggle", "today",
-        "ring-week", "ring-today", "ring-label", "next-title", "next-meta", "add-field", "add-icon",
-        "add", "rename", "more-hint", "row", "just", "pending", "done", "toggle", "tick", "title",
-        "delete", "edit", "list-row", "list-name", "range-switch", "range", "range-label", "tile",
-        "tile-value", "tile-caption", "stat-ratio", "stat-rate", "empty-label", "new-list-label",
+        "card",
+        "header",
+        "list-switch",
+        "heading",
+        "caret",
+        "date",
+        "stats-toggle",
+        "today",
+        "ring-week",
+        "ring-today",
+        "ring-label",
+        "next-title",
+        "next-meta",
+        "add-field",
+        "add-icon",
+        "add",
+        "rename",
+        "more-hint",
+        "row",
+        "just",
+        "pending",
+        "done",
+        "toggle",
+        "tick",
+        "title",
+        "delete",
+        "edit",
+        "list-row",
+        "list-name",
+        "range-switch",
+        "range",
+        "range-label",
+        "tile",
+        "tile-value",
+        "tile-caption",
+        "stat-ratio",
+        "stat-rate",
+        "empty-label",
+        "new-list-label",
     ):
         assert re.search(rf"\.{re.escape(cls)}(?![\w-])", selectors), cls
 
@@ -1122,13 +1435,17 @@ def test_delete_confirm_pill(rules, palette):
     assert_color(rules, ".row.pending .delete", "color", palette, "ground")
     assert pill["font-family"] == '"Inter", sans-serif'
     assert pill["font-weight"] == "600"
-    assert_color(rules, ".row.pending .delete:hover", "background-color", palette, "rose-hover")
+    assert_color(
+        rules, ".row.pending .delete:hover", "background-color", palette, "rose-hover"
+    )
 
 
 def test_list_rows(rules, palette):
     assert_color(rules, ".list-row.active", "background-color", palette, "raise")
     assert rules[".list-row.active .title"]["font-weight"] == "600"
-    assert_color(rules, ".list-row.active.pending", "background-color", palette, "rose-row")
+    assert_color(
+        rules, ".list-row.active.pending", "background-color", palette, "rose-row"
+    )
     assert palette["raise"] != surface(palette, "rose-row")
     assert_color(rules, ".list-name:hover .title", "color", palette, "brass")
 
@@ -1158,7 +1475,16 @@ def test_range_switch(rules, palette):
 
 
 def test_focus_rings_are_brass(rules, palette):
-    for selector in (".list-switch:focus", ".stats-toggle:focus", ".toggle:focus", ".edit:focus", ".delete:focus", ".range:focus", ".rename:focus", ".list-name:focus"):
+    for selector in (
+        ".list-switch:focus",
+        ".stats-toggle:focus",
+        ".toggle:focus",
+        ".edit:focus",
+        ".delete:focus",
+        ".range:focus",
+        ".rename:focus",
+        ".list-name:focus",
+    ):
         assert_color(rules, selector, "border-color", palette, "brass")
 
 

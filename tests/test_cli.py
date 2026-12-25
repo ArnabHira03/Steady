@@ -18,6 +18,7 @@ def todo(db_file):
         return subprocess.run(
             [sys.executable, "-m", "todo_app", *args],
             capture_output=True,
+            check=False,
             text=True,
             env=env,
         )
@@ -29,7 +30,9 @@ def test_list_json_shape(todo):
     todo("add", "Buy milk")
     result = todo("list", "--json")
     assert result.returncode == 0
-    assert result.stdout == '[{"id":1,"title":"Buy milk","done":false,"shared":false}]\n'
+    assert (
+        result.stdout == '[{"id":1,"title":"Buy milk","done":false,"shared":false}]\n'
+    )
     assert result.stderr == ""
 
 
@@ -64,15 +67,17 @@ def test_list_plain_alignment(todo):
     result = todo("list")
     assert result.returncode == 0
     assert result.stdout == (
-        " 1  [ ] Buy milk\n"
-        " 2  [x] Call mom\n"
-        "12  [ ] Water plants\n"
+        " 1  [ ] Buy milk\n 2  [x] Call mom\n12  [ ] Water plants\n"
     )
 
 
 def test_confirmation_lines(todo):
     result = todo("add", "  Buy milk  ")
-    assert (result.returncode, result.stdout, result.stderr) == (0, "Added 1: Buy milk\n", "")
+    assert (result.returncode, result.stdout, result.stderr) == (
+        0,
+        "Added 1: Buy milk\n",
+        "",
+    )
     result = todo("update", "1", "Buy oat milk")
     assert (result.returncode, result.stdout) == (0, "Updated 1: Buy oat milk\n")
     result = todo("toggle", "1")
@@ -103,7 +108,10 @@ def test_duplicate_title(todo):
     todo("add", "Buy milk")
     result = todo("add", "buy MILK")
     assert result.returncode == 1
-    assert result.stderr == 'steady: error: a task titled "buy MILK" is already in this list\n'
+    assert (
+        result.stderr
+        == 'steady: error: a task titled "buy MILK" is already in this list\n'
+    )
 
 
 def test_edit_lock(todo):
@@ -134,7 +142,10 @@ def test_max_length_title_ok(todo):
 def test_rejected_add_leaves_list_unchanged(todo):
     todo("add", "Buy milk")
     todo("add", "Buy milk")
-    assert todo("list", "--json").stdout == '[{"id":1,"title":"Buy milk","done":false,"shared":false}]\n'
+    assert (
+        todo("list", "--json").stdout
+        == '[{"id":1,"title":"Buy milk","done":false,"shared":false}]\n'
+    )
 
 
 @pytest.mark.parametrize(
@@ -160,7 +171,10 @@ def test_main_in_process_returns_int(db_file, capsys):
     assert cli.main(["list", "--json"]) == 0
     assert cli.main(["toggle", "99"]) == 1
     captured = capsys.readouterr()
-    assert captured.out == 'Added 1: Buy milk\n[{"id":1,"title":"Buy milk","done":false,"shared":false}]\n'
+    assert (
+        captured.out
+        == 'Added 1: Buy milk\n[{"id":1,"title":"Buy milk","done":false,"shared":false}]\n'
+    )
     assert captured.err == "steady: error: task 99 not found\n"
 
 
@@ -199,11 +213,7 @@ def test_lists_plain_alignment(db_file, capsys):
     assert cli.main(["lists", "new", "Errands"]) == 0
     capsys.readouterr()
     assert cli.main(["lists"]) == 0
-    assert capsys.readouterr().out == (
-        "   1  Inbox\n"
-        "  10  Workday\n"
-        "* 11  Errands\n"
-    )
+    assert capsys.readouterr().out == ("   1  Inbox\n  10  Workday\n* 11  Errands\n")
 
 
 def test_lists_new(todo):
@@ -253,7 +263,9 @@ def test_lists_delete_counts(todo):
     )
     todo("lists", "new", "One")
     todo("add", "Only")
-    assert todo("lists", "delete", "3").stdout == "Deleted list 3: One (1 task deleted)\n"
+    assert (
+        todo("lists", "delete", "3").stdout == "Deleted list 3: One (1 task deleted)\n"
+    )
     todo("lists", "new", "Empty")
     assert todo("lists", "delete", "Empty").stdout == (
         "Deleted list 4: Empty (0 tasks deleted)\n"
@@ -546,7 +558,11 @@ def test_stats_empty(todo):
     assert result.returncode == 0
     assert result.stderr == ""
     assert lines[0].startswith("Last 7 days (")
-    assert lines[1:] == ["—  0/0 done  0/7 active days", "streak 0 · best 0", "No data yet."]
+    assert lines[1:] == [
+        "—  0/0 done  0/7 active days",
+        "streak 0 · best 0",
+        "No data yet.",
+    ]
 
 
 def test_stats_empty_json_rate_null(todo):

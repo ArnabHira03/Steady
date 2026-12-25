@@ -96,9 +96,7 @@ def _clean_title(title: str) -> str:
     if not cleaned:
         raise InvalidTitleError("title cannot be empty")
     if len(cleaned) > MAX_TITLE_LENGTH:
-        raise InvalidTitleError(
-            f"title is longer than {MAX_TITLE_LENGTH} characters"
-        )
+        raise InvalidTitleError(f"title is longer than {MAX_TITLE_LENGTH} characters")
     return cleaned
 
 
@@ -114,17 +112,13 @@ def _check_unique(
 
 
 def _get_title(conn: sqlite3.Connection, task_id: int) -> str:
-    row = conn.execute(
-        "SELECT title FROM tasks WHERE id = ?", (task_id,)
-    ).fetchone()
+    row = conn.execute("SELECT title FROM tasks WHERE id = ?", (task_id,)).fetchone()
     if row is None:
         raise TaskNotFoundError(f"task {task_id} not found")
     return row[0]
 
 
-def _done_today(
-    conn: sqlite3.Connection, task_id: int, today: str
-) -> bool | None:
+def _done_today(conn: sqlite3.Connection, task_id: int, today: str) -> bool | None:
     row = conn.execute(
         "SELECT is_done FROM daily_tracking WHERE task_id = ? AND date = ?",
         (task_id, today),
@@ -194,9 +188,7 @@ def add_or_link_task(
         _link_task(conn, task_id, list_id, today)
         done = bool(_done_today(conn, task_id, today))
         return Task(id=task_id, title=stored, done=done, shared=True), True
-    task_id = conn.execute(
-        "INSERT INTO tasks (title) VALUES (?)", (cleaned,)
-    ).lastrowid
+    task_id = conn.execute("INSERT INTO tasks (title) VALUES (?)", (cleaned,)).lastrowid
     _link_task(conn, task_id, list_id, today)
     return Task(id=task_id, title=cleaned, done=False), False
 
@@ -205,9 +197,7 @@ def add_task(conn: sqlite3.Connection, title: str, today: str) -> Task:
     return add_or_link_task(conn, title, today)[0]
 
 
-def update_task(
-    conn: sqlite3.Connection, task_id: int, title: str, today: str
-) -> Task:
+def update_task(conn: sqlite3.Connection, task_id: int, title: str, today: str) -> Task:
     _get_title(conn, task_id)
     done = _done_today(conn, task_id, today)
     if done:
@@ -218,9 +208,7 @@ def update_task(
     return Task(id=task_id, title=cleaned, done=bool(done))
 
 
-def _credit_list(
-    conn: sqlite3.Connection, task_id: int, today: str
-) -> int | None:
+def _credit_list(conn: sqlite3.Connection, task_id: int, today: str) -> int | None:
     list_id = get_active_list_id(conn)
     if _in_list(conn, task_id, list_id):
         return list_id
@@ -317,14 +305,10 @@ def _check_list_unique(
 
 
 def _get_list(conn: sqlite3.Connection, list_id: int) -> List:
-    row = conn.execute(
-        "SELECT id, name FROM lists WHERE id = ?", (list_id,)
-    ).fetchone()
+    row = conn.execute("SELECT id, name FROM lists WHERE id = ?", (list_id,)).fetchone()
     if row is None:
         raise ListNotFoundError(f"list {list_id} not found")
-    return List(
-        id=row[0], name=row[1], active=row[0] == get_active_list_id(conn)
-    )
+    return List(id=row[0], name=row[1], active=row[0] == get_active_list_id(conn))
 
 
 def list_lists(conn: sqlite3.Connection) -> list[List]:
@@ -333,15 +317,11 @@ def list_lists(conn: sqlite3.Connection) -> list[List]:
     return [List(id=row[0], name=row[1], active=row[0] == active_id) for row in rows]
 
 
-def resolve_list(
-    conn: sqlite3.Connection, ref: str, by_id: bool = False
-) -> List:
+def resolve_list(conn: sqlite3.Connection, ref: str, by_id: bool = False) -> List:
     cleaned = ref.strip()
     row = None
     if not by_id:
-        row = conn.execute(
-            "SELECT id FROM lists WHERE name = ?", (cleaned,)
-        ).fetchone()
+        row = conn.execute("SELECT id FROM lists WHERE name = ?", (cleaned,)).fetchone()
     if row is not None:
         return _get_list(conn, row[0])
     if cleaned.isascii() and cleaned.isdigit():
@@ -391,9 +371,7 @@ def switch_list(conn: sqlite3.Connection, list_id: int, today: str) -> List:
 def create_list(conn: sqlite3.Connection, name: str, today: str) -> List:
     cleaned = _clean_list_name(name)
     _check_list_unique(conn, cleaned)
-    list_id = conn.execute(
-        "INSERT INTO lists (name) VALUES (?)", (cleaned,)
-    ).lastrowid
+    list_id = conn.execute("INSERT INTO lists (name) VALUES (?)", (cleaned,)).lastrowid
     return switch_list(conn, list_id, today)
 
 
@@ -405,9 +383,7 @@ def rename_list(conn: sqlite3.Connection, list_id: int, name: str) -> List:
     return List(id=current.id, name=cleaned, active=current.active)
 
 
-def delete_list(
-    conn: sqlite3.Connection, list_id: int, today: str
-) -> tuple[List, int]:
+def delete_list(conn: sqlite3.Connection, list_id: int, today: str) -> tuple[List, int]:
     target = _get_list(conn, list_id)
     inbox_id = _inbox_id(conn)
     if list_id == inbox_id:

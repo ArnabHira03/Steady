@@ -2,10 +2,10 @@ import json
 import os
 import select
 import signal
+import sqlite3
 import subprocess
 import sys
 import time
-import sqlite3
 from contextlib import closing
 from datetime import date, timedelta
 
@@ -14,8 +14,18 @@ import pytest
 from todo_app import cli, db, repository, stats
 
 MONTHS = [
-    "January", "February", "March", "April", "May", "June", "July",
-    "August", "September", "October", "November", "December",
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
 ]
 
 
@@ -49,6 +59,7 @@ def expected_stats(streak, done, tracked, active_days, tasks):
     )
     return {"streak": streak, "week": week, "month": month}
 
+
 LINE_TIMEOUT = 5.0
 QUIET_PERIOD = 0.6
 
@@ -64,6 +75,7 @@ def todo(env):
         return subprocess.run(
             [sys.executable, "-m", "todo_app", *args],
             capture_output=True,
+            check=False,
             text=True,
             env=env,
             timeout=30,
@@ -162,7 +174,13 @@ def test_state_matches_list_and_lists_json(todo):
     state = todo("state").stdout
     tasks = todo("list", "--json").stdout
     lists = todo("lists", "--json").stdout
-    head = '{"tasks":' + tasks.rstrip("\n") + ',"lists":' + lists.rstrip("\n") + ',"stats":'
+    head = (
+        '{"tasks":'
+        + tasks.rstrip("\n")
+        + ',"lists":'
+        + lists.rstrip("\n")
+        + ',"stats":'
+    )
     assert state.startswith(head)
     payload = json.loads(state)
     assert state == head + cli.to_json(payload["stats"]) + "}\n"
@@ -205,7 +223,9 @@ def test_watch_prints_on_cli_write(todo, watcher):
     assert todo("add", "x").returncode == 0
     line = w.next_line()
     assert line == todo("state").stdout
-    assert json.loads(line)["tasks"] == [{"id": 1, "title": "x", "done": False, "shared": False}]
+    assert json.loads(line)["tasks"] == [
+        {"id": 1, "title": "x", "done": False, "shared": False}
+    ]
 
 
 def test_watch_quiet_when_nothing_changes(todo, watcher):
@@ -297,7 +317,9 @@ def test_watch_loop_skips_unchanged_ticks(conn, today, monkeypatch):
     monkeypatch.setattr(cli, "read_state", counting)
     emitted = []
     ticks = []
-    cli.watch_loop(conn, 0.01, emitted.append, stop=lambda: len(ticks) >= 5, sleep=ticks.append)
+    cli.watch_loop(
+        conn, 0.01, emitted.append, stop=lambda: len(ticks) >= 5, sleep=ticks.append
+    )
     assert calls == [today]
     assert len(emitted) == 1
 
@@ -323,7 +345,9 @@ def test_watch_loop_error_reports_and_continues(conn, today, monkeypatch, capsys
 
     emitted = []
     ticks = []
-    cli.watch_loop(Conn(), 0.01, emitted.append, stop=lambda: len(ticks) >= 4, sleep=ticks.append)
+    cli.watch_loop(
+        Conn(), 0.01, emitted.append, stop=lambda: len(ticks) >= 4, sleep=ticks.append
+    )
     assert capsys.readouterr().err == "steady: error: boom\n"
     assert len(emitted) == 1
 
@@ -341,9 +365,13 @@ def test_state_stats_key_matches_stats_payload(conn, today):
     assert payload["stats"]["week"]["rate"] == 50
     assert payload["stats"]["streak"] == {"current": 1, "best": 1}
     assert line == (
-        '{"tasks":' + cli.to_json(cli.task_items(repository.list_tasks(conn, today)))
-        + ',"lists":' + cli.to_json(cli.list_items(repository.list_lists(conn)))
-        + ',"stats":' + cli.to_json(stats.stats_payload(conn, today)) + "}"
+        '{"tasks":'
+        + cli.to_json(cli.task_items(repository.list_tasks(conn, today)))
+        + ',"lists":'
+        + cli.to_json(cli.list_items(repository.list_lists(conn)))
+        + ',"stats":'
+        + cli.to_json(stats.stats_payload(conn, today))
+        + "}"
     )
 
 
@@ -396,6 +424,8 @@ def test_t16_stats_error_fails_watch_tick(conn, today, monkeypatch, capsys):
     monkeypatch.setattr(stats, "stats_payload", _broken_stats)
     emitted = []
     ticks = []
-    cli.watch_loop(conn, 0.01, emitted.append, stop=lambda: len(ticks) >= 2, sleep=ticks.append)
+    cli.watch_loop(
+        conn, 0.01, emitted.append, stop=lambda: len(ticks) >= 2, sleep=ticks.append
+    )
     assert emitted == []
     assert capsys.readouterr().err == "steady: error: stats broke\n"
